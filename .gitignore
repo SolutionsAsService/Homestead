@@ -3,3 +3,5 @@ secrets.h
 *.bak
 .DS_Store
 _src/cache/
+node_modules/
+.svelte-kit/

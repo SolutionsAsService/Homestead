@@ -11,3 +11,4 @@ overrides any default attribution a tool would add.
 
 - Every sketch lives in its own folder named after it (Arduino needs that). Secrets go in an ignored `secrets.h`, never in a sketch.
 - Sketches here have not all been compiled or run on hardware; say so when you change one and do not claim otherwise.
+- The site is SvelteKit (`src/`, `static/`); `site/` is its prerendered output and is committed because Shadw serves it with no build step. Edit `src/` or `static/`, run `npx vite build` and `npm run audit` (build first), and commit `site/` with the source. Never hand-edit `site/`.

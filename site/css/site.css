@@ -229,3 +229,5 @@ ul.plain li > a { display: inline-flex; align-items: center; min-height: 44px; }
 .sq { display: block; background: var(--hue); border-radius: 3px; }
 .sq-t { font-size: .9375rem; } .sq-t em { color: var(--muted); font-style: normal; }
 .c-tick:first-child { transform: none; }
+.c-tick { white-space: nowrap; }
+.c-tick:nth-last-child(2) { transform: translateX(-100%); }

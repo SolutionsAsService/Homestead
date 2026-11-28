@@ -61,7 +61,7 @@ ok = True
 for it in cp:
     nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", it["cn_ratio"].replace(":1", " "))]
     lo, hi = min(nums), max(nums)
-    m = re.search(re.escape(html.escape(it["name"])) + r'</span><span class="c-track" aria-hidden="true"><span class="c-goal"></span><span class="c-(?:dot|span)" style="left:([\d.]+)%(?:;width:([\d.]+)%)?', soil)
+    m = re.search(re.escape(html.escape(it["name"])) + r'</span><span class="c-track" aria-hidden="true"><span class="c-goal"></span>(?:<!--.*?-->)*<span class="c-(?:dot|span)" style="left:([\d.]+)%(?:;width:([\d.]+)%)?', soil)
     if not m or abs(float(m.group(1)) - pos(lo)) > .02 or (hi > lo and abs(float(m.group(1)) + float(m.group(2)) - pos(hi)) > .6):
         ok = False; print("  log position wrong for", it["name"])
 chk("soil: every dot and bar sits at its ratio on the log axis", ok, True)
@@ -112,7 +112,7 @@ for y in range(32):
 chk("OLED aria-label count", re.search(r"and (\d+) SKETCHES", b).group(1), n)
 png = (SITE / "og.png").read_bytes()
 chk("og.png: size", struct.unpack(">II", png[16:24]), (1200, 630))
-chk("sitemap: pages", len(re.findall("<loc>", raw("sitemap.xml"))), len(list(SITE.glob("*.html"))) - 1)
+chk("sitemap: pages (every html page except 404 and the og-card helper)", len(re.findall("<loc>", raw("sitemap.xml"))), len(list(SITE.glob("*.html"))) - 2)
 for r in rows:
     print(" | ".join(r))
 bad = sum(r[3] != "match" for r in rows)

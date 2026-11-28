@@ -21,8 +21,21 @@ Each YAML file lists its sources and gives every figure a verbatim quote from th
 
 Not every sketch has been compiled or run on hardware; the review in `site/review.html` was a read-through.
 
-## Build the site
+## The site (SvelteKit)
 
-`python3 -m pip install pyyaml`, then `python3 _src/build.py` and `python3 _src/check_figures.py`.
+The front end is a SvelteKit project (Svelte 5, `@sveltejs/adapter-static`) that prerenders every page to plain files in `site/`, which is committed so Shadw serves it with no build step (`vercel.json`, `fluid.json` and `site/vercel.json` follow the standard).
+
+```bash
+npm install
+npm run dev          # develop at http://localhost:5173
+npx vite build       # prerender to site/ (commit the result)
+python3 -m pip install pyyaml
+npm run audit        # _src/audit.py (palette, links, ids, JSON-LD, secrets, Shadw files) + _src/check_figures.py (every printed figure)
+```
+
+- `src/routes/(site)/`: the pages; `src/lib/components/`: the cabinet, plate, board and sketch card; `src/lib/pixel.js`: the 5 x 7 pixel font and the drawings made from it; `src/lib/server/data.js`: reads the sketches, the reviewers' findings (`_src/review/*.json`), the groups and the YAML tables at build time.
+- `static/` is copied into `site/` as is (stylesheet, favicon, `og.png`, `vercel.json`). `site/` is generated: edit `src/` and `static/`, then rebuild.
+- The two interactive pages (the sketch table and the garden table) hydrate and filter in Svelte; every other page ships no JavaScript.
+- `og.png` comes from the `/og-card` page: `node scripts/og.cjs` with the preview server running (see the file).
 
 MIT licence. See CONTRIBUTING.md.

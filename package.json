@@ -1,0 +1,22 @@
+{
+  "name": "homestead",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Homestead 2.0: ESP32 sketches and sourced homestead reference tables, as a static SvelteKit site",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "audit": "python3 _src/audit.py && python3 _src/check_figures.py"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^3.0.11",
+    "@sveltejs/kit": "^2.70.4",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "js-yaml": "^5.5.0",
+    "svelte": "^5.59.2",
+    "vite": "^8.4.0"
+  }
+}
