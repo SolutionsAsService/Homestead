@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://homestead.shadw.app/</loc></url>
+  <url><loc>https://homestead.shadw.app/code</loc></url>
   <url><loc>https://homestead.shadw.app/sketches</loc></url>
-  <url><loc>https://homestead.shadw.app/sealers</loc></url>
+  <url><loc>https://homestead.shadw.app/wood</loc></url>
+  <url><loc>https://homestead.shadw.app/garden</loc></url>
+  <url><loc>https://homestead.shadw.app/soil</loc></url>
+  <url><loc>https://homestead.shadw.app/coop</loc></url>
   <url><loc>https://homestead.shadw.app/start</loc></url>
   <url><loc>https://homestead.shadw.app/review</loc></url>
   <url><loc>https://homestead.shadw.app/g-joystick-matrix</loc></url>

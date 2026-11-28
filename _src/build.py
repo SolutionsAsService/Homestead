@@ -2,8 +2,8 @@
 
     python3 _src/build.py
 
-Reads: every .ino in the repo, _src/data/groups.json (the groups and their one-line purpose), _src/review/*.json (the
-per-sketch purpose, hardware and review findings), NaturalWoodSealers.yaml. Writes: site/*.html, site/sitemap.xml,
+Needs PyYAML for the data pages (python3 -m pip install pyyaml). Reads: every .ino in the repo, data/**/*.yaml (sourced reference tables), _src/data/groups.json (the groups and their one-line purpose), _src/review/*.json (the
+per-sketch purpose, hardware and review findings), data/woodshop/sealers.yaml. Writes: site/*.html, site/sitemap.xml,
 robots.txt, llms.txt, favicon.svg. Fails (exit 1) on: a sketch with no catalog entry or a catalog entry with no sketch, a
 palette pair under 30 CIE76 apart or a contrast under its floor, a broken link or anchor, a duplicate id, bad JSON-LD, a relative
 og:image, a missing or disagreeing Shadw/Vercel file, and a committed secret pattern in any sketch.
@@ -16,6 +16,8 @@ import pathlib
 import re
 import sys
 from itertools import combinations
+
+import yaml
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from font import G as FONT
@@ -37,7 +39,11 @@ GREEN, AMBER, RUST, BLUE = "#1E6B4A", "#8A5200", "#B3261E", "#1F5FA8"
 HERO = "#103D2B"   # the bench the board sits on
 PANEL, PIX_Y, PIX_B, GOLD = "#0B0E0C", "#FFC247", "#5BC8FF", "#D9A441"
 WORDS = "no one two three four five six seven eight nine ten eleven twelve".split()
-HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE}
+VIOLET = "#6B3FA0"
+HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE, "violet": VIOLET}
+WOODCOL = "#5A3A1E"   # the cabinet
+# one hue per section of the homestead
+SECTIONS = {"code": ("Code", BLUE), "wood": ("Wood", AMBER), "garden": ("Garden", GREEN), "soil": ("Soil", VIOLET), "coop": ("Coop", RUST)}
 
 
 # ---------- colour maths
@@ -76,6 +82,9 @@ def palette_report():
         rows.append((an, bn, d))
         if d < 30:
             bad.append(f"dE {an} / {bn} = {d:.1f} < 30")
+    for n, h in HUES.items():
+        if contrast("#FFFFFF", h) < 4.5:
+            bad.append(f"white text on the {n} drawer = {contrast('#FFFFFF', h):.2f} < 4.5")
     for sn, sv in (("ground", GROUND), ("card", CARD)):
         for n, h in list(HUES.items()) + [("ink", INK), ("muted", MUTED)]:
             if contrast(h if n in HUES else (INK if n == "ink" else MUTED), sv) < 4.5:
@@ -95,6 +104,15 @@ def palette_report():
 
 
 # ---------- data
+
+def load_data():
+    """The sourced reference tables: data/<section>/<name>.yaml."""
+    d = {}
+    for name, path in (("sealers", "woodshop/sealers.yaml"), ("firewood", "woodshop/firewood.yaml"), ("compost", "soil/compost.yaml"), ("vegetables", "garden/vegetables.yaml"), ("chickens", "coop/chickens.yaml")):
+        d[name] = yaml.safe_load((ROOT / "data" / path).read_text(encoding="utf-8"))
+    d["sealers"] = {"items": d["sealers"]["natural_wood_sealers"]}
+    return d
+
 
 def load_groups():
     return json.loads((SRC / "data" / "groups.json").read_text(encoding="utf-8"))
@@ -131,28 +149,6 @@ def group_of(path, groups, needs_wifi=False):
                 return "clocks"
             return g["id"]
     return None
-
-
-def parse_sealers():
-    """The sealer sheet is a fixed shape; a small reader keeps the build to the standard library (check_figures compares it with PyYAML)."""
-    items, cur, key = [], None, None
-    for raw in (ROOT / "NaturalWoodSealers.yaml").read_text(encoding="utf-8").splitlines():
-        if not raw.strip() or raw.startswith("natural_wood_sealers"):
-            continue
-        m = re.match(r"^  - name:\s*(.*)$", raw)
-        if m:
-            cur = {"name": m.group(1).strip()}
-            items.append(cur)
-            continue
-        m = re.match(r"^    (\w+):\s*(.*)$", raw)
-        if m and cur is not None:
-            key = m.group(1)
-            cur[key] = m.group(2).strip() if m.group(2).strip() else []
-            continue
-        m = re.match(r"^      - (.*)$", raw)
-        if m and cur is not None and isinstance(cur.get(key), list):
-            cur[key].append(m.group(1).strip())
-    return items
 
 
 # ---------- the OLED on its board: the one drawing
@@ -219,8 +215,10 @@ def link(path):
 
 def layout(name, title, description, body, crumb=None):
     url = DOMAIN if name == "index" else DOMAIN + name
-    nav_items = [("index", "Home"), ("sketches", "Sketches"), ("sealers", "Sealers"), ("start", "Start"), ("review", "Review")]
-    nav = "".join(f'<li><a href="{i}.html"{" aria-current=\"page\"" if (i == name or (i == "sketches" and name.startswith("g-"))) else ""}>{l}</a></li>' for i, l in nav_items)
+    nav_items = [("index", "Home"), ("code", "Code"), ("wood", "Wood"), ("garden", "Garden"), ("soil", "Soil"), ("coop", "Coop")]
+    section = "code" if name in ("code", "sketches", "start", "review") or name.startswith("g-") else name
+    nav = "".join(f'<li><a href="{i}.html"{" aria-current=\"page\"" if i == section else ""}>{l}</a></li>' for i, l in nav_items)
+    hue = SECTIONS[section][1] if section in SECTIONS else PCB
     graph = [{"@type": "WebSite", "@id": DOMAIN + "#site", "url": DOMAIN, "name": NAME, "inLanguage": "en"},
              {"@type": "WebPage", "@id": url + "#page", "url": url, "name": title, "description": description, "isPartOf": {"@id": DOMAIN + "#site"}}]
     if crumb:
@@ -235,7 +233,7 @@ def layout(name, title, description, body, crumb=None):
 <meta property="og:image" content="{DOMAIN}og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A small OLED module on a green circuit board showing HOMESTEAD in amber pixels.">
+<meta property="og:image:alt" content="A wooden parts cabinet with five coloured drawers labelled CODE, WOOD, GARDEN, SOIL and COOP in pixel letters.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{ld}</script>"""
     robots = "noindex" if name == "404" else "index, follow, max-image-preview:large"
@@ -253,7 +251,7 @@ def layout(name, title, description, body, crumb=None):
 {meta}
 <link rel="stylesheet" href="css/site.css">
 </head>
-<body>
+<body style="--hue:{hue}">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top">
   <div class="wrap top-in">
@@ -266,8 +264,8 @@ def layout(name, title, description, body, crumb=None):
 </main>
 <footer class="foot">
   <div class="wrap">
-    <p class="stamp"><strong>Hobby sketches, unsupported.</strong> This review compiled and ran none of them: it is a read-through. Read a sketch before you power a board with it, and use it at your own risk.</p>
-    <p class="fine"><a href="{GH}">Source on GitHub</a> · MIT licence · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
+    <p class="stamp"><strong>Hobby project, not advice.</strong> The sketches are unsupported and this review compiled and ran none of them. The numbers on the Wood, Garden, Soil and Coop pages are copied from the extension pages named under each table and apply to their region: check them against your own conditions before relying on them.</p>
+    <p class="fine"><a href="{GH}">Source on GitHub</a> · MIT licence · <a href="code.html">Code</a> · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
   </div>
 </footer>
 </body>
@@ -305,7 +303,7 @@ def sketch_card(s):
             f'{det}<p class="src"><a href="{link(s["path"])}">{e(s["path"])}</a></p></li>')
 
 
-def page_index(groups, cat, count):
+def page_code(groups, cat, count):
     by = {g["id"]: [s for s in cat if s["group"] == g["id"]] for g in groups}
     drawers = ""
     for g in groups:
@@ -322,8 +320,8 @@ def page_index(groups, cat, count):
     body = f"""<section class="hero">
   <div class="wrap hero-grid">
     <div class="hero-text">
-      <p class="kicker">ESP32 and Arduino sketches</p>
-      <h1>Homestead</h1>
+      <p class="kicker">Code · ESP32 and Arduino sketches</p>
+      <h1>The sketches</h1>
       <p class="lead">{count} small sketches for hobby boards, grouped by what they do: clocks and weather, web servers, RFID, email, mesh and games, almost all of them drawing on one small OLED. Each one is listed here with what it does, what it needs and what a review found.</p>
       <p class="strap"><strong>Unsupported, uncompiled hobby sketches:</strong> read before you flash.</p>
       <p class="cta"><a class="btn" href="sketches.html">Browse all {count} sketches</a> <a class="btn btn-ghost" href="start.html">How to start</a></p>
@@ -336,10 +334,10 @@ def page_index(groups, cat, count):
   <ul class="drawers">{drawers}</ul>
 </section>
 <section class="wrap block" aria-labelledby="o-h">
-  <h2 id="o-h">And one data sheet</h2>
-  <p><a href="sealers.html">Natural wood sealers</a>: six finishes (oils and waxes) compared by drying time, coats, benefits and drawbacks, for the woodwork side of a homestead.</p>
+  <h2 id="o-h">Beyond the code</h2>
+  <p>Homestead 2.0 also keeps sourced reference tables for <a href="wood.html">the wood pile</a>, <a href="garden.html">the garden</a>, <a href="soil.html">compost</a> and <a href="coop.html">the coop</a>; start from the <a href="index.html">home page</a>.</p>
 </section>"""
-    return layout("index", "Homestead: ESP32 and Arduino sketches, what each one does", f"{count} hobby sketches for ESP32 and Arduino boards, grouped and explained: clocks, weather, web servers, RFID, email, mesh and games, with what each needs and what a code review found.", body)
+    return layout("code", "Homestead code: ESP32 and Arduino sketches, what each one does", f"{count} hobby sketches for ESP32 and Arduino boards, grouped and explained: clocks, weather, web servers, RFID, email, mesh and games, with what each needs and what a code review found.", body)
 
 
 def page_sketches(groups, cat, count):
@@ -385,18 +383,6 @@ def page_group(g, cat, groups):
   <nav class="other" aria-label="Other groups"><h2>Other groups</h2><ul>{others}</ul></nav>
 </section>"""
     return layout(f"g-{g['id']}", f"{g['title']}: {n} Homestead sketches", f"{g['blurb']} {n} sketches with what each does, what it needs and the review findings.", body, crumb=g["title"])
-
-
-def page_sealers(items):
-    cards = ""
-    for it in items:
-        cards += (f'<li class="seal"><h3>{e(it["name"])}</h3><p class="origin">{e(it["origin"])}</p>'
-                  f'<dl><dt>Applied by</dt><dd>{e(", ".join(it["application_methods"]))}</dd><dt>Drying</dt><dd>{e(it["drying_time"])}</dd><dt>Coats</dt><dd>{e(it["total_coats"])}</dd></dl>'
-                  f'<div class="pc"><div><h4>Benefits</h4><ul>{chips(it["benefits"])}</ul></div><div><h4>Drawbacks</h4><ul>{chips(it["drawbacks"])}</ul></div></div></li>')
-    body = f"""{band("Data sheet", "Natural wood sealers", f"{len(items)} finishes compared, from the repository's NaturalWoodSealers.yaml. Drying times and coat counts are the sheet's own figures and have no source in the repository, so treat them as rules of thumb and check the maker's label.")}
-<section class="wrap block"><ul class="seals">{cards}</ul>
-<p class="note">Source: <a href="{GH}/blob/main/NaturalWoodSealers.yaml">NaturalWoodSealers.yaml</a>. Nothing on this page was added to the sheet.</p></section>"""
-    return layout("sealers", f"Natural wood sealers: {len(items)} finishes compared · Homestead", f"{len(items)} natural wood finishes compared by drying time, coats, benefits and drawbacks, from the Homestead repository's data sheet.", body, crumb="Sealers")
 
 
 def page_start(cat, count):
@@ -452,6 +438,186 @@ def page_review(cat, count, changes):
   <ul class="plain bugs">{rows or "<li>None.</li>"}</ul>
 </section>"""
     return layout("review", "What the code review of the Homestead sketches found", f"A by-reading review of all {count} sketches: {sev['bug']} bug findings, {sev['risk']} risks, what was changed in the repository, and the secrets that need rotating.", body, crumb="Review")
+
+
+# ---------- the cabinet: the 2.0 splash
+
+def cabinet(counts):
+    """Five coloured drawers in a wooden parts cabinet; each label is a pixel-font plate like the OLED, and each drawer links to its section."""
+    S = 3
+    drawers = ""
+    units = {"code": "sketches", "wood": "entries", "garden": "crops", "soil": "materials", "coop": "figures"}
+    for i, (key, (label, hue)) in enumerate(SECTIONS.items()):
+        y = 44 + i * 102
+        bm = {}
+        put(bm, label.upper(), 2, 2, 1, "y")
+        n = str(counts[key])
+        put(bm, n, 83 - 4 - (6 * len(n) - 1), 2, 1, "b")
+        px = {"y": [], "b": []}
+        for (gx, gy), c in sorted(bm.items()):
+            px[c].append(f"M{66 + gx * S:.1f} {y + 29 + gy * S:.1f}h{S}v{S}h-{S}z")
+        drawers += (f'<a href="{key}.html" aria-label="{label}: {counts[key]} {units[key]}" class="dr">'
+                    f'<rect x="40" y="{y}" width="560" height="92" rx="6" fill="{hue}"/>'
+                    f'<rect x="60" y="{y + 22}" width="250" height="48" rx="3" fill="{PANEL}"/>'
+                    f'<path d="{"".join(px["y"])}" fill="{PIX_Y}"/><path d="{"".join(px["b"])}" fill="{PIX_B}"/>'
+                    f'<text class="dr-t" x="330" y="{y + 54}">{units[key]}</text>'
+                    f'<rect x="470" y="{y + 38}" width="100" height="16" rx="8" fill="{GOLD}"/></a>')
+    desc = ("A wooden parts cabinet with five drawers, drawn flat: CODE, WOOD, GARDEN, SOIL and COOP in pixel letters on black plates, each with its count, and a gold handle. "
+            + ", ".join(f"{SECTIONS[k][0]} has {counts[k]} {units[k]}" for k in SECTIONS) + ". Each drawer is a link to that section.")
+    return (f'<svg class="cabinet" viewBox="0 0 640 570" role="group" aria-label="{e(desc)}">'
+            f'<rect x="12" y="12" width="616" height="546" rx="14" fill="{WOODCOL}"/>'
+            f'{drawers}</svg>')
+
+
+def counts_of(cat, data):
+    return {"code": len(cat), "wood": len(data["sealers"]["items"]) + len(data["firewood"]["items"]), "garden": len(data["vegetables"]["items"]),
+            "soil": len(data["compost"]["items"]), "coop": len(data["chickens"]["items"])}
+
+
+def page_home(cat, data):
+    c = counts_of(cat, data)
+    blurbs = {
+        "code": f"{c['code']} ESP32 and Arduino sketches: what each does, what it needs, what a code review found.",
+        "wood": f"{len(data['sealers']['items'])} natural wood finishes compared, and the heat value of {len(data['firewood']['items'])} firewood species.",
+        "garden": f"{c['garden']} vegetables: row and plant spacing, seed depth and days to harvest, from a Missouri guide.",
+        "soil": f"{c['soil']} compost materials and their carbon-to-nitrogen ratios, from two sources that differ.",
+        "coop": f"{c['coop']} housing figures for backyard chickens, from Maryland and Oregon State, side by side.",
+    }
+    cards = "".join(f'<li><a class="drawer" href="{k}.html" style="--hue:{SECTIONS[k][1]}"><span class="d-n">{c[k]}</span><span class="d-t">{SECTIONS[k][0]}</span><span class="d-b">{e(blurbs[k])}</span></a></li>' for k in SECTIONS)
+    body = f"""<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="kicker">Homestead 2.0</p>
+      <h1>Homestead</h1>
+      <p class="lead">Small tools and sourced numbers for running a homestead: code for the workshop's boards, and reference tables for the wood pile, the garden, the compost and the coop.</p>
+      <p class="strap"><strong>Not advice:</strong> every table names its source and its region. Check a number against your own conditions.</p>
+      <p class="cta"><a class="btn" href="wood.html">Open a drawer</a> <a class="btn btn-ghost" href="code.html">The sketches</a></p>
+    </div>
+    <figure class="board-fig">{cabinet(c)}<figcaption>A parts cabinet, drawn flat. The labels use the same pixel letters as the small OLED the sketches drive, and each drawer is a link. The number on a plate is its entry count.</figcaption></figure>
+  </div>
+</section>
+<section class="wrap block" aria-labelledby="d-h">
+  <h2 id="d-h">Five drawers</h2>
+  <ul class="drawers">{cards}</ul>
+</section>"""
+    return layout("index", "Homestead 2.0: code, wood, garden, soil and coop, with sources", "A homestead reference: ESP32 and Arduino sketches reviewed by reading, natural wood finishes, firewood heat values, vegetable spacing, compost carbon-to-nitrogen ratios and chicken housing figures, each from a named source.", body)
+
+
+# ---------- the data pages
+
+def src_block(ds):
+    rows = "".join(f'<li><a href="{e(x["url"])}">{e(x["title"])}</a>, {e(x["publisher"])}, fetched {x["fetched"]}</li>' for x in ds["sources"])
+    return f'<h2 id="source">Where the numbers come from</h2><ul class="plain">{rows}</ul>'
+
+
+def quotes_block(items, label_key="name"):
+    rows = "".join(f'<tr><th scope="row">{e(str(i[label_key]))}</th><td>{e(i["source"])}</td><td>{e(i["quote"])}</td></tr>' for i in items)
+    return f'<details class="issues"><summary>Show the source line behind every row</summary><div class="tablewrap"><table class="all"><thead><tr><th scope="col">Row</th><th scope="col">Source</th><th scope="col">Quoted from the page</th></tr></thead><tbody>{rows}</tbody></table></div></details>'
+
+
+def bar_rows(items, key, unit, maxv):
+    out = ""
+    for it in sorted(items, key=lambda i: (-i[key], i["name"])):
+        pct = it[key] / maxv * 100
+        out += (f'<li class="bar"><span class="b-name">{e(it["name"])}</span><span class="b-track"><span class="b-fill" style="width:{pct:.1f}%"></span></span>'
+                f'<span class="b-val">{it[key]}</span><span class="b-x">{e(it["smoke"])} smoke · {e(it["sparks"].lower())} sparks</span></li>')
+    return out
+
+
+def page_wood(data):
+    fw, se = data["firewood"], data["sealers"]["items"]
+    maxv = max(i["heat_mbtu_per_cord"] for i in fw["items"])
+    bars = bar_rows(fw["items"], "heat_mbtu_per_cord", "million BTU", maxv)
+    cards = ""
+    for it in se:
+        cards += (f'<li class="seal"><h3>{e(it["name"])}</h3><p class="origin">{e(it["origin"])}</p>'
+                  f'<dl><dt>Applied by</dt><dd>{e(", ".join(it["application_methods"]))}</dd><dt>Drying</dt><dd>{e(it["drying_time"])}</dd><dt>Coats</dt><dd>{e(str(it["total_coats"]))}</dd></dl>'
+                  f'<div class="pc"><div><h4>Benefits</h4><ul>{chips(it["benefits"])}</ul></div><div><h4>Drawbacks</h4><ul>{chips(it["drawbacks"])}</ul></div></div></li>')
+    body = f"""{band("Wood", "The wood pile and the finish", "What to burn and what to seal with: firewood heat value by species, and six natural finishes compared.")}
+<section class="wrap block prose" style="max-width:1200px">
+  <h2 id="firewood">Firewood heat value</h2>
+  <p>{e(fw["description"])}</p>
+  <ul class="bars" aria-label="Million BTU per cord, seasoned wood">{bars}</ul>
+  <p class="note">Bars start at zero and are drawn to scale; the longest is {maxv} million BTU per cord. A cord is 128 cubic feet of stacked wood. The source's own cautions: buy seasoned wood, and a cord of the species green ash has the heat of about 200 gallons of propane.</p>
+  {quotes_block(fw["items"])}
+  {src_block(fw)}
+  <h2 id="sealers">Natural wood sealers</h2>
+  <p>{len(se)} finishes from the repository's own data sheet (<a class="src" href="{GH}/blob/main/data/woodshop/sealers.yaml">data/woodshop/sealers.yaml</a>). The sheet was written by the repository's owner and cites no source, so its drying times and coat counts are rules of thumb: check the maker's label.</p>
+  <ul class="seals">{cards}</ul>
+</section>"""
+    return layout("wood", "Wood: firewood heat values and natural finishes · Homestead", f"Heat value of {len(fw['items'])} firewood species in million BTU per cord, and {len(se)} natural wood finishes compared by drying time, coats, benefits and drawbacks.", body, crumb="Wood")
+
+
+def cn_range(it):
+    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", it["cn_ratio"].replace(":1", " "))]
+    return min(nums), max(nums)
+
+
+def page_soil(data):
+    ds = data["compost"]
+    items = ds["items"]
+    lo_ax, hi_ax = 10, 1000   # log axis from 10:1 to 1000:1
+    pos = lambda v: (math.log10(v) - math.log10(lo_ax)) / (math.log10(hi_ax) - math.log10(lo_ax)) * 100
+    rows = ""
+    for it in sorted(items, key=lambda i: (cn_range(i)[0], i["name"])):
+        a, b = cn_range(it)
+        left, right = pos(a), pos(b)
+        mark = f'<span class="c-dot" style="left:{left:.2f}%"></span>' if a == b else f'<span class="c-span" style="left:{left:.2f}%;width:{max(right - left, .6):.2f}%"></span>'
+        rows += (f'<li class="cn"><span class="b-name">{e(it["name"])}</span><span class="c-track" aria-hidden="true"><span class="c-goal"></span>{mark}</span>'
+                 f'<span class="b-val">{e(it["cn_ratio"])}</span><span class="b-x">{"Cornell" if it["source"] == "s1" else "Illinois"}</span></li>')
+    goal = pos(30)
+    ticks = "".join(f'<span class="c-tick" style="left:{pos(v):.2f}%">{v}</span>' for v in (10, 30, 100, 300, 1000))
+    body = f"""{band("Soil", "Compost: what to mix", "Carbon-to-nitrogen ratios of common compost ingredients from two sources that do not agree, shown on a log scale around the ratio both call good, about 30 to 1.")}
+<section class="wrap block prose" style="max-width:1200px">
+  <p>{e(ds["description"])}</p>
+  <div class="cn-axis" aria-hidden="true"><span class="b-name"></span><span class="c-track c-axis">{ticks}<span class="c-goal" style="left:{goal:.2f}%"></span></span><span class="b-val"></span><span class="b-x"></span></div>
+  <ul class="cns" aria-label="Carbon to nitrogen ratio by material, log scale">{rows}</ul>
+  <p class="note">The scale is logarithmic (10, 30, 100, 300, 1000 to 1), because the ratios run from 15 to 625. The vertical line is 30 to 1. A dot is a single figure; a bar is a range. {e(ds["note"])} Cornell groups grass clippings, sewage sludge, food wastes and cow and horse manure as high-nitrogen materials, and leaves, bark, paper and wood as high-carbon ones; blend the two so the mix lands near the line.</p>
+  {quotes_block(items)}
+  {src_block(ds)}
+</section>"""
+    return layout("soil", "Soil: compost carbon-to-nitrogen ratios from two sources · Homestead", f"{len(items)} compost materials and their carbon-to-nitrogen ratios, from Cornell and the University of Illinois, shown on a log scale around 30 to 1.", body, crumb="Soil")
+
+
+def page_garden(data):
+    ds = data["vegetables"]
+    items = ds["items"]
+    rows = ""
+    for it in items:
+        rows += (f'<tr><th scope="row">{e(it["name"])}</th><td>{e(it["season"].replace(" vegetables", ""))}</td><td>{e(str(it["row_spacing_hand_in"]))} / {e(str(it["row_spacing_field_in"]))}</td><td>{e(str(it["plant_spacing_in"]))}</td>'
+                 f'<td>{e(str(it["seed_depth_in"])) if it["seed_depth_in"] else "none given"}</td><td>{e(str(it["days_to_harvest"]))}</td></tr>')
+    body = f"""{band("Garden", "Vegetable spacing and days to harvest", f"{len(items)} crops: how far apart to plant, how deep to sow and how long until harvest, from one Missouri Extension guide.")}
+<section class="wrap block prose" style="max-width:1200px">
+  <p>{e(ds["description"])}</p>
+  <div class="filter"><label for="q">Filter</label> <input id="q" type="search" placeholder="bean, cool-season, tomato..." autocomplete="off"> <span id="shown" aria-live="polite"></span></div>
+  <div class="tablewrap"><table class="all" id="t"><thead><tr><th scope="col">Crop</th><th scope="col">Season</th><th scope="col">Between rows, in (hand / field)</th><th scope="col">Between plants, in</th><th scope="col">Seed depth, in</th><th scope="col">Days to harvest</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <script>
+  (function(){{var q=document.getElementById('q'),rows=[].slice.call(document.querySelectorAll('#t tbody tr')),out=document.getElementById('shown');
+  function go(){{var t=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){{var ok=!t||r.textContent.toLowerCase().indexOf(t)>-1;r.hidden=!ok;if(ok)n++}});out.textContent=n+' of '+rows.length+' shown'}}
+  q.addEventListener('input',go);go()}})();
+  </script>
+  <p class="note">{e(ds["note"])} "none given" means the source prints no seed depth (these are normally planted as started plants).</p>
+  {quotes_block(items)}
+  {src_block(ds)}
+</section>"""
+    return layout("garden", "Garden: vegetable spacing and days to harvest · Homestead", f"{len(items)} vegetables with row spacing, plant spacing, seed depth and days to harvest, from a University of Missouri Extension guide.", body, crumb="Garden")
+
+
+def page_coop(data):
+    ds = data["chickens"]
+    items = ds["items"]
+    label = {"s1": "Maryland", "s2": "Oregon State"}
+    rows = "".join(f'<tr><th scope="row">{e(i["name"])}</th><td>{e(i["value"])}</td><td>{label[i["source"]]}</td></tr>' for i in sorted(items, key=lambda i: (i["name"].split(",")[0], i["source"])))
+    body = f"""{band("Coop", "Housing backyard chickens", f"{len(items)} figures from two extension sources, side by side where they cover the same thing, because they do not always agree.")}
+<section class="wrap block prose" style="max-width:1200px">
+  <p>{e(ds["description"])}</p>
+  <div class="tablewrap"><table class="all"><thead><tr><th scope="col">Requirement</th><th scope="col">Figure</th><th scope="col">Source</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <p class="note">{e(ds["note"])} Maryland and Oregon State disagree on coop floor space for a laying hen (1.5 sq ft against at least 3 sq ft with a run); the table shows both and does not pick one.</p>
+  {quotes_block(items)}
+  {src_block(ds)}
+</section>"""
+    return layout("coop", "Coop: backyard chicken housing figures from two sources · Homestead", f"{len(items)} housing figures for backyard chickens from University of Maryland Extension and Oregon State University Extension.", body, crumb="Coop")
+
 
 
 def page_404():
@@ -566,12 +732,12 @@ def main():
     if bad:
         sys.exit("problems:\n  " + "\n  ".join(bad))
     count = len(cat)
-    sealers = parse_sealers()
-    pages = {"index": page_index(groups, cat, count), "sketches": page_sketches(groups, cat, count), "sealers": page_sealers(sealers), "start": page_start(cat, count), "review": page_review(cat, count, CHANGES), "404": page_404()}
+    data = load_data()
+    pages = {"index": page_home(cat, data), "code": page_code(groups, cat, count), "sketches": page_sketches(groups, cat, count), "wood": page_wood(data), "garden": page_garden(data), "soil": page_soil(data), "coop": page_coop(data), "start": page_start(cat, count), "review": page_review(cat, count, CHANGES), "404": page_404()}
     for g in groups:
         pages[f"g-{g['id']}"] = page_group(g, cat, groups)
     OUT.mkdir(exist_ok=True)
-    for old in OUT.glob("g-*.html"):   # a group that no longer exists must not linger
+    for old in OUT.glob("*.html"):   # a page that no longer exists must not linger
         if old.stem not in pages:
             old.unlink()
     for n in pages:

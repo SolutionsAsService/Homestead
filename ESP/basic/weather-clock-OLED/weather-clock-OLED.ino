@@ -116,9 +116,7 @@ void ensureWiFi() {
 
 bool syncTimeBlocking() {
   Serial.println("Synchronizing NTP time (blocking)…");
-  setenv("TZ", timezone, 1); // Set POSIX timezone
-  tzset();
-  configTime(0, 0, ntpServer);
+  configTzTime(timezone, ntpServer);   // sets the POSIX time zone and starts NTP (configTime(0,0,...) would reset the zone to UTC)
 
   struct tm tm;
   int retryCount = 0;

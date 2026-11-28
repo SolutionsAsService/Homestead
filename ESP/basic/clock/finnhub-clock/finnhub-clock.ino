@@ -123,7 +123,7 @@ void fetchWeather() {
     if (!deserializeJson(doc, body)) {
       tempF       = doc["main"]["temp"].as<float>();     // °F
       humidity    = doc["main"]["humidity"].as<int>();   // %
-      windSpeed   = doc["wind"]["speed"].as<float>();    // m/s
+      windSpeed   = doc["wind"]["speed"].as<float>();    // mph (units=imperial)
       weatherDesc = String((const char*)doc["weather"][0]["description"])
                      .substring(0, 12);                  // desc
       Serial.println("Weather updated");
@@ -184,11 +184,11 @@ void drawDisplay() {
 
   // Line 2: Temp °F + Weather
   display.setCursor(0, 8);
-  display.printf("T:%.0f°F %s", tempF, weatherDesc.c_str());
+  display.printf("T:%.0f%cF %s", tempF, (char)247, weatherDesc.c_str());   // (char)247 is the degree sign in the default font
 
   // Line 3: Humidity & Wind
   display.setCursor(0, 16);
-  display.printf("H:%d%% W:%.1f m/s", humidity, windSpeed);
+  display.printf("H:%d%% W:%.1f mph", humidity, windSpeed);
 
   // Line 4: Scrolling Finance
   display.setCursor(scrollX, 24);

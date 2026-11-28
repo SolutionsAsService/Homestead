@@ -38,9 +38,15 @@ void setup() {
   WiFi.config(local_IP, gateway, subnet);
   WiFi.begin(ssid, password);
   Serial.print("Connecting to WiFi");
-  while (WiFi.status() != WL_CONNECTED) {
+  unsigned long _wifiStart = millis();   // give up after 20 s instead of waiting forever
+  while (WiFi.status() != WL_CONNECTED && millis() - _wifiStart < 20000) {
     delay(500);
     Serial.print(".");
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("\nWi-Fi did not connect; restarting to try again");
+    delay(1000);
+    ESP.restart();
   }
   Serial.println();
   Serial.print("Connected. IP: ");

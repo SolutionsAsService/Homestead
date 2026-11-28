@@ -107,9 +107,7 @@ void ensureWiFi() {
 bool syncTime() {
   Serial.println("Syncing NTP time…");
   // set POSIX TZ & start NTP
-  setenv("TZ", timezone, 1);
-  tzset();
-  configTime(0, 0, ntpServer);
+  configTzTime(timezone, ntpServer);   // sets the POSIX time zone and starts NTP (configTime(0,0,...) would reset the zone to UTC)
 
   struct tm tm;
   if (getLocalTime(&tm, 10000)) {

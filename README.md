@@ -1,22 +1,28 @@
-# Homestead
+# Homestead 2.0
 
-ESP32 and Arduino hobby sketches, and one data sheet of natural wood sealers. Most sketches drive a small 128 x 32 SSD1306 OLED at I2C address 0x3C.
+Small tools and sourced numbers for running a homestead: code for the workshop's boards, and reference tables for the wood pile, the garden, the compost and the coop. Browse it in the `site/` folder (published at homestead.shadw.app once deployed).
 
-**Browse them with what each one does, what it needs and what the review found: see the `site/` folder** (published at homestead.shadw.app once deployed).
+| Drawer | What is in it | Where |
+|---|---|---|
+| Code | 55 ESP32 and Arduino sketches (54 listed on the site), one folder each, reviewed by reading | `ESP/`, `Joystick-and-Matrix/` |
+| Wood | 18 firewood species by heat value (SDSU Extension) and 6 natural finishes compared (the repository owner's own sheet, unsourced) | `data/woodshop/` |
+| Garden | 45 vegetables: row and plant spacing, seed depth, days to harvest (University of Missouri Extension) | `data/garden/` |
+| Soil | 26 compost materials and their C:N ratios from two sources that differ (Cornell, University of Illinois Extension) | `data/soil/` |
+| Coop | 17 backyard chicken housing figures from two sources that differ (University of Maryland, Oregon State) | `data/coop/` |
 
-## Layout
+## Data
 
-- `ESP/` and `Joystick-and-Matrix/`: the sketches, one folder per sketch, named after it (the Arduino IDE needs that).
-- `NaturalWoodSealers.yaml`: six natural finishes compared.
-- `secrets.example.h` and `scripts/setup_secrets.py`: Wi-Fi and API keys live in an ignored `secrets.h`, never in a sketch.
-- `site/` and `_src/`: the front end and the generator that builds it from the sketches (`python3 _src/build.py`, then `python3 _src/check_figures.py`).
+Each YAML file lists its sources and gives every figure a verbatim quote from the page it came from. `python3 scripts/fetch_datasets.py` rebuilds the four extension datasets by fetching those pages and fails if a quoted line or name is not on the page (needs `pdftotext` for the Illinois PDF). The numbers apply to the region of their source. They are reference figures, not advice.
 
-## Using a sketch
+## Code
 
-1. Clone, then run `python3 scripts/setup_secrets.py` and fill in the `secrets.h` files it creates.
-2. Install the ESP32 board package and the libraries the sketch lists.
-3. Open the sketch folder in the Arduino IDE and upload. Serial monitor: 115200 baud.
+1. Clone, then run `python3 scripts/setup_secrets.py` and fill in the `secrets.h` files it creates (Wi-Fi and API keys never live in a sketch).
+2. Install the ESP32 board package and the libraries a sketch lists, open its folder in the Arduino IDE, upload, serial monitor at 115200 baud.
 
-Not every sketch has been compiled or run on hardware. See `site/review.html` for what a read-through found.
+Not every sketch has been compiled or run on hardware; the review in `site/review.html` was a read-through.
+
+## Build the site
+
+`python3 -m pip install pyyaml`, then `python3 _src/build.py` and `python3 _src/check_figures.py`.
 
 MIT licence. See CONTRIBUTING.md.

@@ -176,7 +176,7 @@ void drawWeatherIcon(const String& ic, int x, int y) {
     const int rx[8] = {4,7,8,7,4,1,0,1}, ry[8] = {0,1,4,7,8,7,4,1};
     for (int i=0; i<8; i++) display.drawLine(x+4, y+4, x+rx[i], y+ry[i], SSD1306_WHITE);
   }
-  else if (ic.startsWith("0")) {
+  else if (ic.startsWith("02") || ic.startsWith("03") || ic.startsWith("04")) {   // few, scattered, broken clouds (09 and 10 are rain, tested below)
     // clouds
     display.fillCircle(x+3, y+5, 3, SSD1306_WHITE);
     display.fillCircle(x+7, y+5, 3, SSD1306_WHITE);

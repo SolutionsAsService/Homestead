@@ -133,7 +133,7 @@ void loop(){
   
   // Send an email every emailInterval if connected
   unsigned long currentMillis = millis();
-  if (currentMillis - lastEmailTime >= emailInterval) {
+  if (WiFi.status() == WL_CONNECTED && currentMillis - lastEmailTime >= emailInterval) {
     sendEmail();
     lastEmailTime = currentMillis;
   }

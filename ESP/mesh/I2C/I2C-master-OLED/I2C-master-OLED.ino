@@ -44,7 +44,7 @@ void loop() {
   for (uint8_t address = 8; address < 120; address++) {
     Wire.beginTransmission(address);
     uint8_t error = Wire.endTransmission();
-    if (error == 0) {
+    if (error == 0 && address != 0x3C) {   // 0x3C is this board's own OLED, not a peer node
       nodeCount++;
       nodesFound += "0x" + String(address, HEX) + " ";
       Serial.printf("I2C device found at address 0x%X\n", address);

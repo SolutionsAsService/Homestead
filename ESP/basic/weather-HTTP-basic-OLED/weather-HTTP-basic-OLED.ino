@@ -125,7 +125,7 @@ String httpGETRequest(const char* /*unused*/) {
   int httpResponseCode = http.GET();
   String payload = "{}";
   
-  if (httpResponseCode > 0) {
+  if (httpResponseCode == HTTP_CODE_OK) {   // a 401, 404 or 429 body is not weather data
     Serial.print("HTTP Response code: ");
     Serial.println(httpResponseCode);
     payload = http.getString();

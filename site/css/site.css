@@ -180,3 +180,43 @@ table.all th, table.all td { font-size: .9375rem; }
 .filter .chk input { width: 24px; height: 24px; margin: 10px; }
 .tog { min-height: 44px; padding: 0 14px; font: 700 1rem var(--font); background: #FFFFFF; color: var(--ink); border: 3px solid var(--ink); border-radius: 6px; cursor: pointer; }
 .tog[aria-pressed="true"] { background: var(--ink); color: #FFFFFF; }
+
+/* ---- 2.0: the cabinet splash, section hues, bars and the log-scale plot ---- */
+.cabinet { display: block; width: 100%; height: auto; }
+.dr { cursor: pointer; }
+.dr:hover rect:first-of-type, .dr:focus-visible rect:first-of-type { stroke: #FFFFFF; stroke-width: 5; }
+.dr:focus-visible { outline: none; }
+.dr-t { font: 800 22px var(--font); fill: #FFFFFF; letter-spacing: .02em; }
+.band { border-bottom: 8px solid var(--hue); }
+.drawer { border-top-color: var(--hue); } .drawer:hover { border-top-color: var(--ink); }
+.d-n { color: var(--hue); }
+.sk { border-left-color: var(--hue); }
+.seal { border-top-color: var(--amber); }
+
+.bars, .cns { list-style: none; margin: 1rem 0; padding: 0; }
+.bar, .cn { display: grid; grid-template-columns: 11rem 1fr 4.2rem 14rem; gap: 4px 12px; align-items: center; min-height: 34px; border-bottom: 1px solid #E6DFCE; }
+.b-name { font-weight: 700; }
+.b-track, .c-track { position: relative; display: block; height: 18px; background: #E6DFCE; border-radius: 2px; }
+.b-fill { display: block; height: 100%; background: var(--hue); border-radius: 2px; }
+.b-val { font: 800 1rem var(--mono); text-align: right; }
+.b-x { font-size: .9375rem; color: var(--muted); }
+.c-goal { position: absolute; top: -3px; bottom: -3px; left: 23.86%; width: 3px; background: var(--ink); }
+.c-dot { position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--hue); }
+.c-span { position: absolute; top: 3px; height: 12px; background: var(--hue); border-radius: 6px; }
+.cn-axis { display: grid; grid-template-columns: 11rem 1fr 4.2rem 14rem; gap: 4px 12px; margin-top: 1rem; }
+.c-axis { background: none; height: 26px; border-bottom: 2px solid var(--ink); }
+.c-tick { position: absolute; top: 0; transform: translateX(-50%); font: 700 .8125rem var(--mono); }
+@media (max-width: 799px) {
+  .bar, .cn { grid-template-columns: 1fr 4rem; grid-template-areas: "name val" "track track" "x x"; padding: 6px 0; }
+  .bar .b-name, .cn .b-name { grid-area: name; } .bar .b-val, .cn .b-val { grid-area: val; } .bar .b-track, .cn .c-track { grid-area: track; } .bar .b-x, .cn .b-x { grid-area: x; }
+  .cn-axis { grid-template-columns: 1fr; } .cn-axis .b-name, .cn-axis .b-val, .cn-axis .b-x { display: none; }
+}
+@media (forced-colors: active) { .b-fill, .c-dot, .c-span, .c-goal { background: CanvasText; forced-color-adjust: none; } .dr rect { stroke: CanvasText; } }
+.c-tick:last-child { transform: translateX(-100%); }
+.bar, .cn, .cn-axis { grid-template-columns: 11rem 1fr 8.5rem 9rem; }
+.b-val { white-space: nowrap; }
+@media (max-width: 799px) { .bar, .cn { grid-template-columns: 1fr 8.5rem; } }
+@media (max-width: 799px) { table.all thead th { position: static; } }
+@media (max-width: 699px) { .nav li { flex: none; } }
+.fine a { min-width: 44px; justify-content: center; padding: 0 4px; }
+ul.plain li > a { display: inline-flex; align-items: center; min-height: 44px; }

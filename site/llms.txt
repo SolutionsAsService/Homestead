@@ -2,9 +2,13 @@
 
 > 54 ESP32 and Arduino hobby sketches, grouped and explained, with a by-reading code review. Not every sketch has been compiled or run.
 
-- [Homestead: ESP32 and Arduino sketches, what each one does](https://homestead.shadw.app/): 54 hobby sketches for ESP32 and Arduino boards, grouped and explained: clocks, weather, web servers, RFID, email, mesh and games, with what each needs and what a code review found.
+- [Homestead 2.0: code, wood, garden, soil and coop, with sources](https://homestead.shadw.app/): A homestead reference: ESP32 and Arduino sketches reviewed by reading, natural wood finishes, firewood heat values, vegetable spacing, compost carbon-to-nitrogen ratios and chicken housing figures, each from a named source.
+- [Homestead code: ESP32 and Arduino sketches, what each one does](https://homestead.shadw.app/code): 54 hobby sketches for ESP32 and Arduino boards, grouped and explained: clocks, weather, web servers, RFID, email, mesh and games, with what each needs and what a code review found.
 - [All 54 Homestead sketches in one table](https://homestead.shadw.app/sketches): A table of every Homestead sketch: group, add-on parts, whether it needs Wi-Fi, its review status and how many findings.
-- [Natural wood sealers: 6 finishes compared · Homestead](https://homestead.shadw.app/sealers): 6 natural wood finishes compared by drying time, coats, benefits and drawbacks, from the Homestead repository's data sheet.
+- [Wood: firewood heat values and natural finishes · Homestead](https://homestead.shadw.app/wood): Heat value of 18 firewood species in million BTU per cord, and 6 natural wood finishes compared by drying time, coats, benefits and drawbacks.
+- [Garden: vegetable spacing and days to harvest · Homestead](https://homestead.shadw.app/garden): 45 vegetables with row spacing, plant spacing, seed depth and days to harvest, from a University of Missouri Extension guide.
+- [Soil: compost carbon-to-nitrogen ratios from two sources · Homestead](https://homestead.shadw.app/soil): 26 compost materials and their carbon-to-nitrogen ratios, from Cornell and the University of Illinois, shown on a log scale around 30 to 1.
+- [Coop: backyard chicken housing figures from two sources · Homestead](https://homestead.shadw.app/coop): 17 housing figures for backyard chickens from University of Maryland Extension and Oregon State University Extension.
 - [How to start with the Homestead sketches](https://homestead.shadw.app/start): Clone, pick a board and libraries, add your own Wi-Fi and API keys in an ignored secrets.h, read the sketch's findings, upload.
 - [What the code review of the Homestead sketches found](https://homestead.shadw.app/review): A by-reading review of all 54 sketches: 43 bug findings, 107 risks, what was changed in the repository, and the secrets that need rotating.
 - [Joystick and matrix: 5 Homestead sketches](https://homestead.shadw.app/g-joystick-matrix): Small games and tests: a joystick steering sand on an 8x8 LED matrix, and joystick readouts on an OLED. 5 sketches with what each does, what it needs and the review findings.
