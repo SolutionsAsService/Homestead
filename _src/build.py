@@ -273,8 +273,23 @@ def layout(name, title, description, body, crumb=None):
 """
 
 
-def band(kicker, h1, plain):
-    return f'<div class="band"><header class="page-head wrap"><p class="kicker">{kicker}</p><h1>{h1}</h1><p class="plain">{plain}</p></header></div>'
+def plate(label, count):
+    """The drawer's label plate in the pixel font, repeated on the section's own pages."""
+    S = 4
+    bm = {}
+    put(bm, label.upper(), 2, 2, 1, "y")
+    n = str(count)
+    w = 6 * len(label) + 6 * len(n) + 10
+    put(bm, n, w - 2 - (6 * len(n) - 1), 2, 1, "b")
+    px = {"y": [], "b": []}
+    for (gx, gy), c in sorted(bm.items()):
+        px[c].append(f"M{gx * S} {gy * S}h{S}v{S}h-{S}z")
+    return (f'<svg class="plate" viewBox="0 0 {w * S} {11 * S}" aria-hidden="true" focusable="false"><rect width="{w * S}" height="{11 * S}" rx="6" fill="{PANEL}"/>'
+            f'<path d="{"".join(px["y"])}" fill="{PIX_Y}"/><path d="{"".join(px["b"])}" fill="{PIX_B}"/></svg>')
+
+
+def band(kicker, h1, plain, pl=None):
+    return f'<div class="band"><header class="page-head wrap">{plate(*pl) if pl else ""}<p class="kicker">{kicker}</p><h1>{h1}</h1><p class="plain">{plain}</p></header></div>'
 
 
 STATUS = {"works as far as reading shows": ("No defect seen", "ok"), "has defects": ("Defects found", "bad"), "unclear": ("Unclear", "unk")}
@@ -533,7 +548,7 @@ def page_wood(data):
         cards += (f'<li class="seal"><h3>{e(it["name"])}</h3><p class="origin">{e(it["origin"])}</p>'
                   f'<dl><dt>Applied by</dt><dd>{e(", ".join(it["application_methods"]))}</dd><dt>Drying</dt><dd>{e(it["drying_time"])}</dd><dt>Coats</dt><dd>{e(str(it["total_coats"]))}</dd></dl>'
                   f'<div class="pc"><div><h4>Benefits</h4><ul>{chips(it["benefits"])}</ul></div><div><h4>Drawbacks</h4><ul>{chips(it["drawbacks"])}</ul></div></div></li>')
-    body = f"""{band("Wood", "The wood pile and the finish", "What to burn and what to seal with: firewood heat value by species, and six natural finishes compared.")}
+    body = f"""{band("Wood", "The wood pile and the finish", "What to burn and what to seal with: firewood heat value by species, and six natural finishes compared.", ("WOOD", len(fw["items"]) + len(se)))}
 <section class="wrap block prose" style="max-width:1200px">
   <h2 id="firewood">Firewood heat value</h2>
   <p>{e(fw["description"])}</p>
@@ -567,7 +582,7 @@ def page_soil(data):
                  f'<span class="b-val">{e(it["cn_ratio"])}</span><span class="b-x">{"Cornell" if it["source"] == "s1" else "Illinois"}</span></li>')
     goal = pos(30)
     ticks = "".join(f'<span class="c-tick" style="left:{pos(v):.2f}%">{v}</span>' for v in (10, 30, 100, 300, 1000))
-    body = f"""{band("Soil", "Compost: what to mix", "Carbon-to-nitrogen ratios of common compost ingredients from two sources that do not agree, shown on a log scale around the ratio both call good, about 30 to 1.")}
+    body = f"""{band("Soil", "Compost: what to mix", "Carbon-to-nitrogen ratios of common compost ingredients from two sources that do not agree, shown on a log scale around the ratio both call good, about 30 to 1.", ("SOIL", len(items)))}
 <section class="wrap block prose" style="max-width:1200px">
   <p>{e(ds["description"])}</p>
   <div class="cn-axis" aria-hidden="true"><span class="b-name"></span><span class="c-track c-axis">{ticks}<span class="c-goal" style="left:{goal:.2f}%"></span></span><span class="b-val"></span><span class="b-x"></span></div>
@@ -579,18 +594,27 @@ def page_soil(data):
     return layout("soil", "Soil: compost carbon-to-nitrogen ratios from two sources · Homestead", f"{len(items)} compost materials and their carbon-to-nitrogen ratios, from Cornell and the University of Illinois, shown on a log scale around 30 to 1.", body, crumb="Soil")
 
 
+def harvest_bar(days):
+    """A strip from 0 to 150 days with the harvest window marked; perennials (years) get none."""
+    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", str(days))]
+    if "year" in str(days) or not nums:
+        return ""
+    lo, hi = min(nums), max(nums)
+    return f'<span class="hv" aria-hidden="true"><span class="hv-w" style="left:{lo / 150 * 100:.1f}%;width:{max((hi - lo) / 150 * 100, 1.2):.1f}%"></span></span>'
+
+
 def page_garden(data):
     ds = data["vegetables"]
     items = ds["items"]
     rows = ""
     for it in items:
         rows += (f'<tr><th scope="row">{e(it["name"])}</th><td>{e(it["season"].replace(" vegetables", ""))}</td><td>{e(str(it["row_spacing_hand_in"]))} / {e(str(it["row_spacing_field_in"]))}</td><td>{e(str(it["plant_spacing_in"]))}</td>'
-                 f'<td>{e(str(it["seed_depth_in"])) if it["seed_depth_in"] else "none given"}</td><td>{e(str(it["days_to_harvest"]))}</td></tr>')
-    body = f"""{band("Garden", "Vegetable spacing and days to harvest", f"{len(items)} crops: how far apart to plant, how deep to sow and how long until harvest, from one Missouri Extension guide.")}
+                 f'<td>{e(str(it["seed_depth_in"])) if it["seed_depth_in"] else "none given"}</td><td>{e(str(it["days_to_harvest"]))}{harvest_bar(it["days_to_harvest"])}</td></tr>')
+    body = f"""{band("Garden", "Vegetable spacing and days to harvest", f"{len(items)} crops: how far apart to plant, how deep to sow and how long until harvest, from one Missouri Extension guide.", ("GARDEN", len(items)))}
 <section class="wrap block prose" style="max-width:1200px">
   <p>{e(ds["description"])}</p>
   <div class="filter"><label for="q">Filter</label> <input id="q" type="search" placeholder="bean, cool-season, tomato..." autocomplete="off"> <span id="shown" aria-live="polite"></span></div>
-  <div class="tablewrap"><table class="all" id="t"><thead><tr><th scope="col">Crop</th><th scope="col">Season</th><th scope="col">Between rows, in (hand / field)</th><th scope="col">Between plants, in</th><th scope="col">Seed depth, in</th><th scope="col">Days to harvest</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <div class="tablewrap"><table class="all" id="t"><thead><tr><th scope="col">Crop</th><th scope="col">Season</th><th scope="col">Between rows, in (hand / field)</th><th scope="col">Between plants, in</th><th scope="col">Seed depth, in</th><th scope="col">Days to harvest (strip: 0 to 150 days)</th></tr></thead><tbody>{rows}</tbody></table></div>
   <script>
   (function(){{var q=document.getElementById('q'),rows=[].slice.call(document.querySelectorAll('#t tbody tr')),out=document.getElementById('shown');
   function go(){{var t=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){{var ok=!t||r.textContent.toLowerCase().indexOf(t)>-1;r.hidden=!ok;if(ok)n++}});out.textContent=n+' of '+rows.length+' shown'}}
@@ -607,10 +631,16 @@ def page_coop(data):
     ds = data["chickens"]
     items = ds["items"]
     label = {"s1": "Maryland", "s2": "Oregon State"}
+    sq = [(i["name"], float(m.group(1)), label[i["source"]]) for i in items if "floor space" in i["name"].lower() and "outdoor" not in i["name"].lower() for m in [re.match(r"(?:at least )?(\d+(?:\.\d+)?)", i["value"])] if m]
+    squares = "".join(f'<li class="sqf"><span class="sq" style="width:{math.sqrt(a) * 40:.0f}px;height:{math.sqrt(a) * 40:.0f}px"></span><span class="sq-t"><strong>{a:g} sq ft</strong> {e(nm)} <em>{src}</em></span></li>' for nm, a, src in sorted(sq, key=lambda t: t[1]))
     rows = "".join(f'<tr><th scope="row">{e(i["name"])}</th><td>{e(i["value"])}</td><td>{label[i["source"]]}</td></tr>' for i in sorted(items, key=lambda i: (i["name"].split(",")[0], i["source"])))
-    body = f"""{band("Coop", "Housing backyard chickens", f"{len(items)} figures from two extension sources, side by side where they cover the same thing, because they do not always agree.")}
+    body = f"""{band("Coop", "Housing backyard chickens", f"{len(items)} figures from two extension sources, side by side where they cover the same thing, because they do not always agree.", ("COOP", len(items)))}
 <section class="wrap block prose" style="max-width:1200px">
   <p>{e(ds["description"])}</p>
+  <h2 id="floor">Coop floor space per bird, to scale</h2>
+  <ul class="sqs" aria-label="Floor space per bird as squares drawn to scale">{squares}</ul>
+  <p class="note">Each square's area is the figure, at one foot = 40 pixels. Oregon State's 8 to 10 sq ft is for birds with no outdoor access and is in the table, not drawn.</p>
+  <h2 id="all">Every figure</h2>
   <div class="tablewrap"><table class="all"><thead><tr><th scope="col">Requirement</th><th scope="col">Figure</th><th scope="col">Source</th></tr></thead><tbody>{rows}</tbody></table></div>
   <p class="note">{e(ds["note"])} Maryland and Oregon State disagree on coop floor space for a laying hen (1.5 sq ft against at least 3 sq ft with a run); the table shows both and does not pick one.</p>
   {quotes_block(items)}

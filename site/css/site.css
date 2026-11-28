@@ -220,3 +220,12 @@ table.all th, table.all td { font-size: .9375rem; }
 @media (max-width: 699px) { .nav li { flex: none; } }
 .fine a { min-width: 44px; justify-content: center; padding: 0 4px; }
 ul.plain li > a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.plate { display: block; height: 44px; width: auto; margin: 0 0 14px; }
+.hv { display: block; position: relative; height: 8px; width: 9rem; background: #E6DFCE; border-radius: 4px; margin-top: 4px; }
+.hv-w { position: absolute; top: 0; bottom: 0; background: var(--hue); border-radius: 4px; }
+.sqs { list-style: none; padding: 0; margin: 1rem 0; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+.sqf { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 12rem; }
+.sq { display: block; background: var(--hue); border-radius: 3px; }
+.sq-t { font-size: .9375rem; } .sq-t em { color: var(--muted); font-style: normal; }
+.c-tick:first-child { transform: none; }
