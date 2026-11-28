@@ -2,6 +2,6 @@ secrets.h
 !secrets.example.h
 *.bak
 .DS_Store
-_src/cache/
+tools/.cache/
 node_modules/
 .svelte-kit/

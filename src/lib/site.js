@@ -11,7 +11,7 @@ export const STATUS = {
 };
 export const CHANGES = [
   'Every sketch now lives in a folder with its own name, because the Arduino IDE treats a folder as one sketch and cannot open several .ino files side by side; the file Joystick-Sand,ino was renamed Joystick-Sand.ino.',
-  'Wi-Fi passwords, API keys and email credentials moved out of the sketches into an ignored secrets.h, with secrets.example.h and scripts/setup_secrets.py to create it.',
+  'Wi-Fi passwords, API keys and email credentials moved out of the sketches into an ignored secrets.h, with sketches/secrets.example.h and tools/setup_secrets.py to create it.',
   'Pasted citation markers such as :contentReference[oaicite:13] were removed from comments.',
   'A .gitignore, a CLAUDE.md and this site were added.'
 ];

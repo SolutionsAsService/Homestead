@@ -1,0 +1,55 @@
+[
+ {
+  "path": "sketches/blockchain/BlockchainRCP/BlockchainRCP.ino",
+  "title": "RFID Tag Log on OLED",
+  "purpose": "Appends each scanned RC522 tag UID to an in-memory text list called a blockchain, shows it scrolling on an OLED; no hashing.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED",
+   "MFRC522 RFID reader",
+   "RGB LED"
+  ],
+  "libraries": [
+   "SPI",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "MFRC522"
+  ],
+  "pins": "RFID SS 5, RST 2 (SPI default 18/19/23); LED 12, 13, 14; I2C SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 76,
+    "severity": "bug",
+    "what": "The blockchain String only grows and the display keeps only 50 lines x 21 chars (line 32, 47), so after about 40 scans new blocks are appended beyond what is shown and the OLED never shows them; the String also grows heap use without bound and is lost on reset.",
+    "fix": "Show the last N blocks (scroll to the end) and cap or rotate the stored history; persist to NVS if needed."
+   },
+   {
+    "line": 60,
+    "severity": "bug",
+    "what": "Four text lines start at y=4 on a 32 px display, so the last line is clipped, and 21 characters at x=4 is 130 px, wider than 128, so full lines wrap and scramble the layout.",
+    "fix": "Start at y=0 with 3 lines or use x=0 and maxWidth 20."
+   },
+   {
+    "line": 24,
+    "severity": "risk",
+    "what": "GPIO12 is a boot strapping pin (flash voltage); an LED or driver that pulls it high at reset can stop the ESP32 booting. GPIO2 (RFID RST) is also a strapping pin.",
+    "fix": "Move the LED to a non-strapping GPIO such as 25-27 and RST to another pin."
+   },
+   {
+    "line": 28,
+    "severity": "style",
+    "what": "It is not a blockchain: no hashes or links between blocks, only a list of strings.",
+    "fix": "Rename, or add a SHA-256 hash of the previous block to each entry."
+   },
+   {
+    "line": 100,
+    "severity": "risk",
+    "what": "delay(1000)+delay(2000) inside checkRFID() blocks the loop for 3 s per scan, so scrolling and further reads stop meanwhile.",
+    "fix": "Use millis()-based timing for the LED and message."
+   }
+  ]
+ }
+]

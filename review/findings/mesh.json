@@ -1,0 +1,145 @@
+[
+ {
+  "path": "sketches/mesh/I2C-basic-master/I2C-basic-master.ino",
+  "title": "I2C Master Test",
+  "purpose": "Every 5 seconds writes 'Hello World! N' to the I2C slave at 0x55, then requests 16 bytes back and logs them.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "Wire"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": []
+ },
+ {
+  "path": "sketches/mesh/I2C-basic-slave/I2C-basic-slave.ino",
+  "title": "I2C Slave Responder",
+  "purpose": "Acts as I2C slave at address 0x55: logs received bytes to Serial and answers each request with a packet counter text.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "Wire"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": []
+ },
+ {
+  "path": "sketches/mesh/I2C-master-OLED/I2C-master-OLED.ino",
+  "title": "I2C Bus Scanner with OLED",
+  "purpose": "Scans I2C addresses 0x08-0x77 once per second and shows the device count and addresses on an OLED and Serial.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 48,
+    "severity": "bug",
+    "what": "The scan also finds the OLED itself at 0x3C, so Count includes the display and over-reports peer nodes by one.",
+    "fix": "Skip OLED_ADDR in the scan loop."
+   },
+   {
+    "line": 61,
+    "severity": "bug",
+    "what": "The address list wraps at 21 characters and only about 4 lines fit on 32 px, so with more than ~3 devices the list runs off the screen.",
+    "fix": "Limit the displayed list or use size-1 compact format; show only the count beyond N."
+   }
+  ]
+ },
+ {
+  "path": "sketches/mesh/basic-master/basic-master.ino",
+  "title": "Mesh Master Node Counter",
+  "purpose": "Joins WiFi at static IP 192.168.1.100, polls two peers on port 5000 every 5 s, shows node count on OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WiFiClient",
+   "WiFiServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 68,
+    "severity": "risk",
+    "what": "client.connect() to an absent peer blocks for the stack's connect timeout (about 3 s, not set here); with two peers down updateDisplay() stalls the loop for ~6 s each cycle, so the server on port 5000 and the display freeze.",
+    "fix": "Use client.connect(ip, 5000, 500) with a short timeout and/or poll peers one per tick."
+   },
+   {
+    "line": 114,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 90,
+    "severity": "bug",
+    "what": "The OLED prints 'RFID ready' but the sketch has no RFID code.",
+    "fix": "Remove or replace with real status text."
+   },
+   {
+    "line": 111,
+    "severity": "risk",
+    "what": "Hard-coded static IP/gateway/subnet for 192.168.1.x; WiFi.config() result unchecked, so the node is silently unreachable on another subnet.",
+    "fix": "Check the return value; take addresses from secrets.h."
+   },
+   {
+    "line": 146,
+    "severity": "risk",
+    "what": "readStringUntil('\\n') on an accepted client blocks up to 1 s and the String is unbounded.",
+    "fix": "Skip reading, or setTimeout and cap the length."
+   }
+  ]
+ },
+ {
+  "path": "sketches/mesh/basic-slave/basic-slave.ino",
+  "title": "Mesh Peer TCP Responder",
+  "purpose": "Joins WiFi with a static IP (192.168.1.101) and answers every TCP connection on port 5000 with 'OK' and closes it.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "WiFi",
+   "WiFiClient",
+   "WiFiServer"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 41,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials or a missing network hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 24,
+    "severity": "risk",
+    "what": "Static IP, gateway and subnet are hard-coded for 192.168.1.x and WiFi.config()'s result is not checked; on another subnet the node silently stays unreachable.",
+    "fix": "Check WiFi.config() return, move the addresses into secrets.h, or use DHCP plus mDNS."
+   }
+  ]
+ }
+]

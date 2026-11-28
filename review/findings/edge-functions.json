@@ -1,0 +1,47 @@
+[
+ {
+  "path": "sketches/edge-functions/basicFunction/basicFunction.ino",
+  "title": "Hall Sensor Web Page",
+  "purpose": "Reads the ESP32 internal hall sensor, shows it on an OLED and serves it at /hall for a polling web page.",
+  "hardware": [
+   "ESP32 (classic, internal hall sensor)",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22 (hall sensor uses GPIO36/39 internally)",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 138,
+    "severity": "bug",
+    "what": "delay(1000) in loop() after handleClient() means web requests wait up to a second; the page polls every second, so responses lag and requests pile up.",
+    "fix": "Replace with a millis() timer for the OLED/Serial update and no delay."
+   },
+   {
+    "line": 57,
+    "severity": "risk",
+    "what": "hall_sensor_read() is an IDF call, not the Arduino hallRead(); it exists only on the classic ESP32 and was removed with the hall driver in Arduino-ESP32 core 3.x / IDF 5, so the sketch will not compile there or on S2/S3/C3.",
+    "fix": "State the supported core version, or drop the hall sensor for a supported input."
+   },
+   {
+    "line": 131,
+    "severity": "bug",
+    "what": "On the 32 px display, size-2 text at y=5 and y=20 overlaps and the second line (16 px tall) runs off the bottom at 36 px.",
+    "fix": "Use size 1, or put 'Hall:' and the value on one size-2 line at y=8."
+   },
+   {
+    "line": 79,
+    "severity": "risk",
+    "what": "The WiFi wait is bounded, but when it fails the server still starts and nothing retries.",
+    "fix": "Retry WiFi in loop() on a timer."
+   }
+  ]
+ }
+]

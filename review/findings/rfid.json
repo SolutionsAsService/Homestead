@@ -1,0 +1,182 @@
+[
+ {
+  "path": "sketches/rfid/AccessGranted/AccessGranted.ino",
+  "title": "RFID Access Granted Display",
+  "purpose": "On any card detected by the MFRC522, shows 'Access Granted' on the OLED for 3 seconds, prints the UID to Serial, then returns to 'RFID Ready'.",
+  "hardware": [
+   "ESP32",
+   "MFRC522 RFID reader",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "Wire",
+   "SPI",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "MFRC522",
+   "Fonts/FreeSans9pt7b"
+  ],
+  "pins": "I2C SDA21/SCL22 (defaults), SPI SCK18/MISO19/MOSI23 (defaults), SS 5, RST 2",
+  "needs_wifi": false,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 54,
+    "severity": "bug",
+    "what": "Every card is treated as authorised: the UID is read but never compared to anything (it is only printed at lines 58-63), so any tag, including an unknown one, shows 'Access Granted'. Even with a comparison, a MIFARE UID is not a secret and can be cloned with writable tags, so UID alone is not authentication.",
+    "fix": "Compare uid.uidByte against an allow-list and show 'Denied' otherwise; for real access control use authenticated sectors or a challenge-response card (e.g. DESFire/NTAG with signature). Rename the display text if it is only a demo."
+   },
+   {
+    "line": 23,
+    "severity": "risk",
+    "what": "while(!Serial) hangs forever on USB-CDC boards (S2/S3/C3) when no serial monitor is open; harmless on classic ESP32 UART.",
+    "fix": "Remove it or time-limit it: while(!Serial && millis()<2000);"
+   },
+   {
+    "line": 15,
+    "severity": "risk",
+    "what": "RC522 RST is on GPIO2, a strapping pin; a reader holding it can interfere with flashing/boot on some boards (readme also specifies GPIO2).",
+    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md."
+   },
+   {
+    "line": 69,
+    "severity": "risk",
+    "what": "delay(3000) blocks the loop so no card is read for 3 s.",
+    "fix": "Use a millis() timestamp to clear the message."
+   }
+  ]
+ },
+ {
+  "path": "sketches/rfid/BasicNameGen/BasicNameGen.ino",
+  "title": "RFID Fantasy Name Generator",
+  "purpose": "On each card tap, builds a random prefix+middle+suffix fantasy name, shows it on the OLED for 3 seconds, then shows the ready message.",
+  "hardware": [
+   "ESP32",
+   "MFRC522 RFID reader",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "Wire",
+   "SPI",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "MFRC522"
+  ],
+  "pins": "I2C SDA21/SCL22 (defaults), SPI SCK18/MISO19/MOSI23 (defaults), SS 5, RST 2, A0 for random seed",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 56,
+    "severity": "style",
+    "what": "Card identity is ignored: the name is random and not tied to the tag's UID, so the same card gets a different name each tap; no PICC_HaltA/StopCrypto1 is issued after reading.",
+    "fix": "If a per-card name is wanted, seed random from the UID bytes; add mfrc522.PICC_HaltA() after reading."
+   },
+   {
+    "line": 64,
+    "severity": "risk",
+    "what": "delay(3000) blocks reading for 3 s.",
+    "fix": "Use millis()-based timing."
+   },
+   {
+    "line": 15,
+    "severity": "risk",
+    "what": "RC522 RST is on GPIO2, a strapping pin; a reader holding it can interfere with flashing/boot on some boards (readme also specifies GPIO2).",
+    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md."
+   }
+  ]
+ },
+ {
+  "path": "sketches/rfid/ImprovedFantasyNameGen/ImprovedFantasyNameGen.ino",
+  "title": "RFID Two-Part Name Generator",
+  "purpose": "On each card tap, generates a random first and last fantasy name, shows them on two OLED lines for 5 seconds and prints the UID to Serial.",
+  "hardware": [
+   "ESP32",
+   "MFRC522 RFID reader",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "Wire",
+   "SPI",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "MFRC522"
+  ],
+  "pins": "I2C SDA21/SCL22 (defaults), SPI SCK18/MISO19/MOSI23 (defaults), SS 5, RST 2, A0 for random seed",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 82,
+    "severity": "style",
+    "what": "Card UID is printed but not used: the name is random, not derived from the card, so a given card gets a new name every tap.",
+    "fix": "Seed random from the UID if a stable name per card is intended."
+   },
+   {
+    "line": 98,
+    "severity": "risk",
+    "what": "delay(5000) blocks reading for 5 s.",
+    "fix": "Use millis()-based timing."
+   },
+   {
+    "line": 15,
+    "severity": "risk",
+    "what": "RC522 RST is on GPIO2, a strapping pin; a reader holding it can interfere with flashing/boot on some boards (readme also specifies GPIO2).",
+    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md."
+   }
+  ]
+ },
+ {
+  "path": "sketches/rfid/TrumpOrHitlerQuote/TrumpOrHitlerQuote.ino",
+  "title": "RFID Trump-or-Hitler Quote Game",
+  "purpose": "On each card tap, picks a random quote from one of two hard-coded lists, shows it, then after 5 s lights a green (Trump) or red (Hitler) LED.",
+  "hardware": [
+   "ESP32",
+   "MFRC522 RFID reader",
+   "SSD1306 128x32 OLED",
+   "RGB LED (common cathode assumed)"
+  ],
+  "libraries": [
+   "Wire",
+   "SPI",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "MFRC522"
+  ],
+  "pins": "I2C SDA21/SCL22, SPI SCK18/MISO19/MOSI23, SS 5, RST 2, LEDs R13 G14 B15, A0 seed",
+  "needs_wifi": false,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 25,
+    "severity": "risk",
+    "what": "Attributions cannot be checked from the file: no source, date or citation is given for any of the six quotes. Line 33 ('big enough lie ... frequently enough') is widely attributed to Goebbels rather than Hitler and is commonly cited without a primary source; line 32 is a translation of a Mein Kampf passage; the Trump lines 26-28 are given without date or venue. Presenting unsourced quotes as a guessing game risks misattribution.",
+    "fix": "Add a source and date per quote in a comment and drop any that cannot be sourced; prefer a verified primary text."
+   },
+   {
+    "line": 20,
+    "severity": "bug",
+    "what": "LED pins (13/14/15) do not match ESP/RFID/readme.md, which wires red/green/blue to GPIO12/13/14. GPIO15 and GPIO12 are strapping pins.",
+    "fix": "Pick one set (e.g. 25/26/27) and make sketch and readme agree."
+   },
+   {
+    "line": 27,
+    "severity": "bug",
+    "what": "Text overflow: the 128x32 OLED holds 4 lines of 21 chars (~84 chars). The Trump quote at line 27 (~98 chars) and Hitler quote at line 32 (~93 chars) are clipped; the scrolling used in the OLED quote sketches is not applied.",
+    "fix": "Shorten, use scrolling, or split across pages."
+   },
+   {
+    "line": 107,
+    "severity": "risk",
+    "what": "analogWrite() exists on ESP32 only in arduino-esp32 core 3.x; on core 2.x this does not compile. Values are only 0/255, so PWM is not needed.",
+    "fix": "Use digitalWrite(pin, HIGH/LOW) or ledcWrite."
+   },
+   {
+    "line": 74,
+    "severity": "risk",
+    "what": "The card UID is never read: the outcome is random and the tag is just a trigger, so there is no real 'ID' logic. delay(5000) then delay(2000) block the loop for 7 s; no PICC_HaltA is issued.",
+    "fix": "Document that the tag is only a button; use millis() timing."
+   }
+  ]
+ }
+]

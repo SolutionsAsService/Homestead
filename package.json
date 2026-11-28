@@ -8,7 +8,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "audit": "python3 _src/audit.py && python3 _src/check_figures.py"
+    "audit": "python3 tools/audit.py && python3 tools/check_figures.py"
   },
   "license": "MIT",
   "devDependencies": {

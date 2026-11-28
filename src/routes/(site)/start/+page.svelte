@@ -13,7 +13,7 @@
   <h2 id="board">2. Pick a board and the libraries</h2>
   <p>Most sketches are written for an ESP32 and a 128 x 32 SSD1306 OLED at I2C address 0x3C on GPIO 21 (SDA) and 22 (SCL). Install the ESP32 board package, then the libraries a sketch lists. The libraries used most are: {data.common.join(', ')}.</p>
   <h2 id="secrets">3. Add your own Wi-Fi and keys</h2>
-  <p>{data.needsSecrets} sketches read their Wi-Fi name, password and API keys from a file called <code>secrets.h</code> that is not in the repository. Run <code>python3 scripts/setup_secrets.py</code>: it copies <code>secrets.example.h</code> into each sketch folder that needs it, and you fill in your own values. The file is ignored by git so it cannot be committed by accident. For email sketches use an app password, not your normal one.</p>
+  <p>{data.needsSecrets} sketches read their Wi-Fi name, password and API keys from a file called <code>secrets.h</code> that is not in the repository. Run <code>python3 tools/setup_secrets.py</code>: it copies <code>sketches/secrets.example.h</code> into each sketch folder that needs it, and you fill in your own values. The file is ignored by git so it cannot be committed by accident. For email sketches use an app password, not your normal one.</p>
   <h2 id="read">4. Read the sketch and its findings</h2>
   <p>Open the sketch's group page here: each card gives what it does, the pins it uses and the review findings. A sketch marked "Has defects" has at least one finding that may stop it working or make it unsafe to leave running.</p>
   <h2 id="upload">5. Upload, then watch the serial monitor</h2>

@@ -1,5 +1,5 @@
 // Regenerate static/og.png (1200 x 630) from the /og-card page of the built site.
-//   npx vite build && (npx vite preview --port 4601 &) && node scripts/og.cjs && npx vite build
+//   npx vite build && (npx vite preview --port 4601 &) && node tools/og.cjs && npx vite build
 // Needs Playwright (a global install with NODE_PATH=$(npm root -g), or npm i -D playwright).
 const { chromium } = require('playwright');
 

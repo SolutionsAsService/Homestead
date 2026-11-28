@@ -1,4 +1,4 @@
-"""Audit the built site (site/*.html) and the palette: python3 _src/audit.py   (run `npx vite build` first).
+"""Audit the built site (site/*.html) and the palette: python3 tools/audit.py   (run `npx vite build` first).
 
 Fails (exit 1) on: a palette pair under 30 CIE76 apart or a contrast under its floor, a broken link or anchor, a dead href="#", a
 duplicate id, bad JSON-LD, a relative og:image, a missing or disagreeing Shadw/Vercel file, and a committed secret pattern in any sketch.
@@ -17,11 +17,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "site"
 REPO = "Homestead"
 DOMAIN = f"https://{REPO.lower()}.shadw.app/"
-EXCLUDED = {"ESP/Email/SMTP-bot-2/SMTP-bot-2.ino"}
+EXCLUDED = {"sketches/email/SMTP-bot-2/SMTP-bot-2.ino"}
 
 
 def sketches_on_disk():
-    return sorted(str(p.relative_to(ROOT)) for p in ROOT.rglob("*.ino") if not ({".git", "node_modules", "site", "static", ".svelte-kit"} & set(p.parts)))
+    return sorted(str(p.relative_to(ROOT)) for p in (ROOT / "sketches").rglob("*.ino"))
 
 
 # palette: a warm workshop page, a green circuit board, and the two colours of a yellow-and-blue OLED
@@ -165,8 +165,8 @@ def check_shadw():
     if "site/" not in ri or "refresh" not in ri.lower():
         bad.append("root index.html must redirect to site/")
     vi = (ROOT / ".vercelignore").read_text() if (ROOT / ".vercelignore").exists() else ""
-    if "/_src/" not in vi.split():
-        bad.append(".vercelignore must anchor /_src/ at the root")
+    if "/tools/" not in vi.split():
+        bad.append(".vercelignore must anchor /tools/ at the root")
     return bad
 
 

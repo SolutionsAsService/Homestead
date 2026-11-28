@@ -1,0 +1,711 @@
+[
+ {
+  "path": "sketches/clocks/OLED-clock/OLED-clock.ino",
+  "title": "NTP OLED clock",
+  "purpose": "Connects to WiFi, syncs time over NTP, and shows time and date on a 128x32 OLED and Serial every second.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 82,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials leave the sketch looping forever with a blank OLED and no on-screen message.",
+    "fix": "Add a 15-20 s deadline, then show an error on the OLED and restart or retry."
+   },
+   {
+    "line": 51,
+    "severity": "risk",
+    "what": "NTP wait loop (now < 24*3600) has no timeout; if NTP is unreachable setup never finishes.",
+    "fix": "Bound the wait (about 10 s), then show 'No time' and retry from loop()."
+   },
+   {
+    "line": 38,
+    "severity": "risk",
+    "what": "POSIX TZ \"MST7MDT\" has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November.",
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/basic-fantasy-clock/basic-fantasy-clock.ino",
+  "title": "Fantasy moon NTP clock",
+  "purpose": "Shows 12-hour time and date from NTPClient with a static moon bitmap and rounded border on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "WiFiUdp",
+   "NTPClient",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default (SDA 21, SCL 22)",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 229,
+    "severity": "bug",
+    "what": "NTPClient is given a fixed -25200 s offset (MST), with no DST, so Mountain time is an hour behind from March to November.",
+    "fix": "Use configTzTime(\"MST7MDT,M3.2.0,M11.1.0\", \"pool.ntp.org\") and localtime, or adjust the offset for DST."
+   },
+   {
+    "line": 232,
+    "severity": "bug",
+    "what": "moonIcon has 30 bytes but drawBitmap(..., 16, 16) at L289 reads 32 (2 bytes x 16 rows), so the last row reads past the array into other flash data.",
+    "fix": "Add the missing two bytes (a 16th row of 0x00, 0x00)."
+   },
+   {
+    "line": 250,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials hang setup with no on-screen message.",
+    "fix": "Add a deadline and show an error or restart."
+   },
+   {
+    "line": 261,
+    "severity": "risk",
+    "what": "timeClient.update() result is ignored; until the first successful NTP reply the epoch is near 0 and the clock shows 12:00 AM 01/01/1970.",
+    "fix": "Show a 'Syncing' message until timeClient.isTimeSet()."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/basic-finance-clock/basic-finance-clock.ino",
+  "title": "Weather and stock ticker clock",
+  "purpose": "Shows time, Taos weather from OpenWeatherMap, and a scrolling Alpha Vantage price line for four stocks on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "I2C default (SDA 21, SCL 22); Wire.begin() with no arguments",
+  "needs_wifi": true,
+  "status": "has defects",
+  "api_calls_per_hour": "Alpha Vantage 240 (4 symbols every 60 s; free tier allows 25 per DAY, so it is used up in about 6 minutes). OpenWeatherMap 6.",
+  "issues": [
+   {
+    "line": 23,
+    "severity": "bug",
+    "what": "STOCK_INTERVAL of 60 s with 4 symbols (L134-139) is 240 Alpha Vantage calls/hour against a 25/day cap. After about 6 minutes the API answers HTTP 200 with an 'Information' JSON body, so the ticker shows '$---' for the rest of the day.",
+    "fix": "Poll at most 25 calls/day (4 symbols about every 4 h), cache the last good prices, or switch to Finnhub (60/min).",
+    "fixed": true
+   },
+   {
+    "line": 181,
+    "severity": "bug",
+    "what": "Line 3 prints description (up to 10 chars) plus ' H:xx% W:x.xm/s', up to about 25 characters; the display fits 21, so it runs off the right edge and wraps out of view.",
+    "fix": "Shorten the format (drop 'm/s' or the description) or split across lines.",
+    "fixed": true
+   },
+   {
+    "line": 169,
+    "severity": "risk",
+    "what": "getLocalTime(&tm) uses its default 5 s timeout and is called every 100 ms from drawDisplay(); while time is not synced the whole loop (and the scroll) stalls for 5 s per frame.",
+    "fix": "Call getLocalTime(&tm, 0) in drawDisplay."
+   },
+   {
+    "line": 60,
+    "severity": "risk",
+    "what": "WiFi is only connected once in setup(); if the 10 s attempt fails or the link drops later, fetches are silently skipped forever (L108, L132) with no reconnect.",
+    "fix": "Call a reconnect helper in loop() when WiFi.status() != WL_CONNECTED."
+   },
+   {
+    "line": 109,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 94,
+    "severity": "risk",
+    "what": "syncTime uses configTzTime(\"MST7MDT\") with no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each spring and autumn.",
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/basic-weather-clock-OLED/basic-weather-clock-OLED.ino",
+  "title": "Basic weather clock OLED",
+  "purpose": "Shows NTP time, date, Taos temperature in C and F, humidity and a weather description on a bordered 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 110,
+    "severity": "bug",
+    "what": "setenv(\"TZ\") and tzset() run BEFORE configTime(0,0,...) (L112). arduino-esp32's configTime() resets TZ to UTC0, so the clock shows UTC, not Mountain time.",
+    "fix": "Replace L110-112 with configTzTime(timezone, ntpServer), or set TZ after configTime."
+   },
+   {
+    "line": 134,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 185,
+    "severity": "risk",
+    "what": "'H:%d%% %s' with a 16-char description is about 22 characters from x=2; the inner width fits about 20, so the text runs into the right border.",
+    "fix": "Cut the description to 13 characters or drop the humidity label."
+   },
+   {
+    "line": 143,
+    "severity": "style",
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/current-3hr-forecast/current-3hr-forecast.ino",
+  "title": "Current plus 3-hour forecast",
+  "purpose": "Shows Taos current temperature in F, humidity, description, high/low and the next 3-hour forecast with two icons on an OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 178,
+    "severity": "bug",
+    "what": "ic.startsWith(\"0\") also matches \"09d\"/\"09n\" (shower rain) and is tested before the rain branch at L184, so shower rain is always drawn as a cloud.",
+    "fix": "Test 09 and 10 before the generic \"0\" test, or match \"02\"/\"03\"/\"04\" explicitly."
+   },
+   {
+    "line": 132,
+    "severity": "bug",
+    "what": "'H:'/'L:' use temp_max/temp_min of forecast slot list[0] only (a single 3-hour slot, nearly equal to the current temperature), not the day's high/low.",
+    "fix": "Scan the day's slots for min/max, or use a daily-forecast endpoint."
+   },
+   {
+    "line": 105,
+    "severity": "risk",
+    "what": "DynamicJsonDocument(1024) for /weather and 2048 for /forecast are marginal; on NoMemory the update is silently skipped and the display shows the initial 0 values (about 32F, 0%) with no error indicator.",
+    "fix": "Increase sizes (4096), log the DeserializationError and show 'no data' until the first success."
+   },
+   {
+    "line": 165,
+    "severity": "risk",
+    "what": "'3h:%3.0fF ' (8 chars) plus a description of up to 16 chars is 24 characters; the display fits 21, so long descriptions are clipped.",
+    "fix": "Limit nextDesc to 12 characters."
+   },
+   {
+    "line": 100,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 105,
+    "severity": "style",
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/finnhub-clock/finnhub-clock.ino",
+  "title": "Finnhub stock and weather clock",
+  "purpose": "Shows time, imperial Taos weather, and a scrolling Finnhub price line for six stocks on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "I2C default (SDA 21, SCL 22); Wire.begin() with no arguments",
+  "needs_wifi": true,
+  "status": "has defects",
+  "api_calls_per_hour": "Finnhub 360 (6 symbols every 60 s, about 6/min against a 60/min limit, so within the free tier). OpenWeatherMap 6.",
+  "issues": [
+   {
+    "line": 191,
+    "severity": "bug",
+    "what": "Request uses units=imperial (L117), so wind speed is in mph, but L126 and L191 label it 'm/s'.",
+    "fix": "Print 'mph' (or request units=metric and convert)."
+   },
+   {
+    "line": 187,
+    "severity": "bug",
+    "what": "'°' in the printf string is a two-byte UTF-8 sequence; the default Adafruit GFX font is CP437 and draws two garbage glyphs.",
+    "fix": "Print the degree sign as (char)247, e.g. display.print((char)247)."
+   },
+   {
+    "line": 177,
+    "severity": "risk",
+    "what": "getLocalTime(&tm) uses its default 5 s timeout and runs every 100 ms in drawDisplay(); until NTP succeeds the scroll freezes for 5 s per frame. WiFi is also only connected once (L65), with no reconnect.",
+    "fix": "Use getLocalTime(&tm, 0) in drawDisplay and reconnect WiFi from loop()."
+   },
+   {
+    "line": 141,
+    "severity": "risk",
+    "what": "scrollText is cleared before the loop; if every quote fails (429, no WiFi) the ticker goes blank, and six sequential HTTPS calls block the loop for seconds each minute, stalling the scroll.",
+    "fix": "Build into a temp string and replace only when non-empty; fetch one symbol per loop pass."
+   },
+   {
+    "line": 115,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 100,
+    "severity": "risk",
+    "what": "syncTime uses configTzTime(\"MST7MDT\") with no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each spring and autumn.",
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/full-weather-icons/full-weather-icons.ino",
+  "title": "Weather icon preview sheet",
+  "purpose": "Draws nine hand-coded weather icons (OpenWeatherMap icon codes 01d to 50d) in two rows on a 128x32 OLED; no network.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 128,
+    "severity": "style",
+    "what": "Thunderstorm bolt reaches y+12; for the second row (y=20) that is row 32, one pixel off the 32-pixel display, so the bolt tip is clipped.",
+    "fix": "Shorten the last segment to y+11 or move row 2 up one pixel."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/stock-ticker-AV/stock-ticker-AV.ino",
+  "title": "Alpha Vantage stock ticker",
+  "purpose": "Fetches Alpha Vantage quotes for four stocks every minute and lists their prices on four lines of a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default (SDA 21, SCL 22)",
+  "needs_wifi": true,
+  "status": "has defects",
+  "api_calls_per_hour": "Alpha Vantage 240 (4 symbols every 60 s; free tier allows 25 per DAY, used up in about 6 minutes).",
+  "issues": [
+   {
+    "line": 176,
+    "severity": "bug",
+    "what": "Every 60 s all 4 symbols are fetched (240 calls/hour) against Alpha Vantage's 25/day free limit. After about 6 minutes it answers HTTP 200 with an 'Information' JSON body and every line shows '$---'; nextSymbolIndex (L132) only reorders lines.",
+    "fix": "Fetch one symbol per call at no more than 25/day total (about one per hour), cache prices, or use Finnhub (60/min).",
+    "fixed": true
+   },
+   {
+    "line": 189,
+    "severity": "bug",
+    "what": "JSON_OBJECT_SIZE(1)+JSON_OBJECT_SIZE(8)+200 is sized for 8 members but 'Global Quote' has 10, and strings are copied from the String payload, so deserializeJson likely returns NoMemory and the price always shows '---'.",
+    "fix": "Use DynamicJsonDocument(1024) (or a filter on '05. price')."
+   },
+   {
+    "line": 129,
+    "severity": "bug",
+    "what": "onGotIP sets lastUpdate = 0 'to fetch immediately', but loop() needs millis() - 0 >= 60000, so the first fetch waits until 60 s of uptime.",
+    "fix": "Set lastUpdate = millis() - updateInterval.",
+    "fixed": true
+   },
+   {
+    "line": 179,
+    "severity": "risk",
+    "what": "Serial prints the full request URL including apikey, and the payload at L188.",
+    "fix": "Log only the symbol and status code."
+   },
+   {
+    "line": 189,
+    "severity": "style",
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/time-api/time-api.ino",
+  "title": "NTP daily task scheduler",
+  "purpose": "Connects to WiFi, syncs NTP time, prints the time each second, and calls an empty dailyTask() once at 16:05 (Lisbon timezone).",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "WiFi",
+   "time.h"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 57,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials hang setup forever.",
+    "fix": "Add a deadline and restart or retry."
+   },
+   {
+    "line": 37,
+    "severity": "risk",
+    "what": "NTP wait loop has no timeout; if NTP is unreachable setup never finishes.",
+    "fix": "Bound the wait and retry from loop()."
+   },
+   {
+    "line": 21,
+    "severity": "risk",
+    "what": "Timezone is Europe/Lisbon (WET0WEST), while every other sketch in the repo is Mountain time; the 16:05 task fires at Lisbon local time.",
+    "fix": "Set the POSIX TZ for the intended location, e.g. \"MST7MDT,M3.2.0,M11.1.0\"."
+   },
+   {
+    "line": 94,
+    "severity": "style",
+    "what": "dailyTask() body is a placeholder; the sketch does nothing visible beyond Serial output (it calls no time API despite the folder name).",
+    "fix": "Add the task or rename the sketch."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/top-left-weather-monitor/top-left-weather-monitor.ino",
+  "title": "Weather monitor with top-left icons",
+  "purpose": "Shows Taos current temperature in F, humidity, description, 3-hour forecast and high/low, with two small icons top left, on an OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 179,
+    "severity": "bug",
+    "what": "ic.startsWith(\"0\") also matches \"09d\"/\"09n\" (shower rain) and is tested before the rain branch at L185, so shower rain is always drawn as a cloud.",
+    "fix": "Test 09 and 10 before the generic \"0\" test, or match \"02\"/\"03\"/\"04\" explicitly."
+   },
+   {
+    "line": 132,
+    "severity": "bug",
+    "what": "'H:'/'L:' (L166) use temp_max/temp_min of forecast slot list[0] only, which is one 3-hour slot close to the current temperature, not the day's high/low.",
+    "fix": "Scan the day's slots for min/max, or use a daily-forecast endpoint."
+   },
+   {
+    "line": 161,
+    "severity": "risk",
+    "what": "'3h:%3.0fF ' plus up to 16 description chars is 24 characters; the display fits 21, so long descriptions are clipped.",
+    "fix": "Limit nextDesc to 12 characters."
+   },
+   {
+    "line": 192,
+    "severity": "risk",
+    "what": "Rain and snow icons draw to y+11 at x=0..22 while the description text on line 2 starts at y=8 from x=0, so icon and text overlap.",
+    "fix": "Move text lines down or start line 2 at x=28 like line 1."
+   },
+   {
+    "line": 105,
+    "severity": "risk",
+    "what": "DynamicJsonDocument(1024) for /weather and 2048 for /forecast are marginal; on NoMemory the update is silently skipped and the display shows initial 0 values.",
+    "fix": "Increase sizes (4096) and log the DeserializationError."
+   },
+   {
+    "line": 100,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/weather-HTTP-basic-OLED/weather-HTTP-basic-OLED.ino",
+  "title": "Basic HTTP weather OLED",
+  "purpose": "Fetches Taos weather from OpenWeatherMap every 10 seconds and shows temperature in C, humidity and description on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default (SDA 21, SCL 22)",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 128,
+    "severity": "bug",
+    "what": "Any HTTP status above 0 is treated as success: a 401, 404 or 429 error body parses as valid JSON and the display shows 'T: 0.00 C H: 0%'. A transport error returns \"{}\", which also parses, so the 'API Error Occurred' screen (L137) is immediately overwritten.",
+    "fix": "Require httpResponseCode == HTTP_CODE_OK and skip the update otherwise."
+   },
+   {
+    "line": 23,
+    "severity": "risk",
+    "what": "Polls every 10 s: 360 calls/hour (8,640/day), within the 60/min limit but pointless for weather and risks key blocking if shortened.",
+    "fix": "Use 10 minutes (600000 ms)."
+   },
+   {
+    "line": 119,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 183,
+    "severity": "risk",
+    "what": "Description is printed unbounded after 'C: '; descriptions over 18 characters wrap past the bottom of the 32-pixel display.",
+    "fix": "Truncate to about 18 characters."
+   },
+   {
+    "line": 150,
+    "severity": "style",
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+   }
+  ]
+ },
+ {
+  "title": "Weather clock with icon",
+  "purpose": "Shows NTP time, date, temperature in C and F, description, humidity, wind and a small weather icon on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 173,
+    "severity": "bug",
+    "what": "retryWeatherFetch() loops only while lastWeather == 0, but fetchWeather() sets lastWeather = millis() on every attempt. After the first fetch the 10-minute call at L81 never calls fetchWeather() again, so weather freezes at its startup values (and failed first fetches are never retried).",
+    "fix": "Call fetchWeather() directly from loop() and have it return success/failure; keep lastWeather unchanged on failure and retry sooner.",
+    "fixed": true
+   },
+   {
+    "line": 116,
+    "severity": "risk",
+    "what": "Time sync: after 3 failures the loop makes a 4th getLocalTime() call, and if that succeeds retries==3 still returns false (L121). Failed syncs never set lastNTP, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass (L80) and freezes the display.",
+    "fix": "Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call."
+   },
+   {
+    "line": 143,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 20,
+    "severity": "risk",
+    "what": "POSIX TZ \"MST7MDT\" has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November.",
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+   },
+   {
+    "line": 151,
+    "severity": "style",
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+   }
+  ],
+  "path": "sketches/clocks/weather-clock-OLED-2/weather-clock-OLED-2.ino"
+ },
+ {
+  "path": "sketches/clocks/weather-clock-OLED/weather-clock-OLED.ino",
+  "title": "Weather clock OLED",
+  "purpose": "Shows NTP date, 24-hour time, temperature in C and F, humidity, wind and description for Taos on a bordered 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 119,
+    "severity": "bug",
+    "what": "setenv(\"TZ\") and tzset() run BEFORE configTime(0,0,...) (L121). arduino-esp32's configTime() resets TZ to UTC0, so the clock shows UTC, not Mountain time.",
+    "fix": "Replace L119-121 with configTzTime(timezone, ntpServer), or set TZ after configTime."
+   },
+   {
+    "line": 227,
+    "severity": "bug",
+    "what": "Line 4 prints 'H:%d%% W:%.1fm/s' then ' %s' with a description of up to 16 chars: about 31 characters on a 21-character display, running through the border and off-screen.",
+    "fix": "Move the description to its own line or drop it."
+   },
+   {
+    "line": 189,
+    "severity": "risk",
+    "what": "Retry check is dead: fetchWeather() sets lastWeather = millis() even on failure, so retryWeatherFetch never retries. If WiFi is down at boot lastWeather stays 0 and the next fetch happens only after 10 min of uptime (L83).",
+    "fix": "Make fetchWeather return a bool and retry on false."
+   },
+   {
+    "line": 126,
+    "severity": "risk",
+    "what": "After 3 failures a 4th getLocalTime() call runs; if it succeeds retries==3 still returns false (L132), and failed syncs leave lastNTP unset, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass and freezes the display.",
+    "fix": "Track success in a bool and set lastNTP on every attempt."
+   },
+   {
+    "line": 156,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   }
+  ]
+ },
+ {
+  "path": "sketches/clocks/weather-icons/weather-icons.ino",
+  "title": "Weather and moon icon preview",
+  "purpose": "Draws four weather icons and eight moon-phase icons on a 128x32 OLED for testing; no network.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": []
+ },
+ {
+  "path": "sketches/clocks/weather-moon-clock/weather-moon-clock.ino",
+  "title": "Weather clock with moon phase",
+  "purpose": "Shows NTP time, date, Taos temperature in F, humidity, description, wind, a weather icon and a computed moon phase on an OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 113,
+    "severity": "bug",
+    "what": "DynamicJsonDocument(1024) is marginal for the OpenWeatherMap /weather body (about 40 members, strings copied from the String), and the deserializeJson() result at L114 is ignored; on NoMemory or parse error the fields silently become 0 and empty.",
+    "fix": "Use 2048-4096 and only assign when deserializeJson() returns Ok."
+   },
+   {
+    "line": 98,
+    "severity": "risk",
+    "what": "syncTime() waits only 2 s for SNTP and does not set lastNTP on failure; first sync usually takes longer, so loop() re-calls configTzTime() (restarting SNTP) with a 2 s block on every pass (L73) until it happens to succeed.",
+    "fix": "Wait about 10 s and call configTzTime once; set lastNTP regardless."
+   },
+   {
+    "line": 64,
+    "severity": "risk",
+    "what": "WiFi is only connected once in setup(); if it fails or drops, fetchWeather() just returns (L106) and time/weather never recover.",
+    "fix": "Reconnect from loop() when WiFi.status() != WL_CONNECTED."
+   },
+   {
+    "line": 108,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 96,
+    "severity": "risk",
+    "what": "syncTime uses configTzTime(\"MST7MDT\") with no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each spring and autumn.",
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+   }
+  ]
+ }
+]

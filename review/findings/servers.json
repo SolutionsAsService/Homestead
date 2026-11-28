@@ -1,0 +1,313 @@
+[
+ {
+  "path": "sketches/servers/BasicServer/BasicServer.ino",
+  "title": "Basic Web Server with OLED",
+  "purpose": "Connects to WiFi (20 s limit), shows status and IP on an OLED, and serves one static HTML page on port 80.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 51,
+    "severity": "risk",
+    "what": "If the OLED is missing or not at 0x3C the sketch hangs forever in for(;;) before WiFi or the server start, although the web server does not need the display.",
+    "fix": "Log the failure, set a displayOk flag and continue; guard display calls with it."
+   }
+  ]
+ },
+ {
+  "path": "sketches/servers/CalcServer/CalcServer.ino",
+  "title": "Web Calculator Server",
+  "purpose": "Serves a calculator page and a /calculate endpoint returning JSON for + - * /, and shows the IP on an OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 103,
+    "severity": "bug",
+    "what": "String(float) prints 2 decimals and float has ~7 digits, so small results are wrong on screen: 1 / 1000 returns 0.00.",
+    "fix": "Use double and String(value, 6), or snprintf with %.6g, for equation and result."
+   },
+   {
+    "line": 81,
+    "severity": "risk",
+    "what": "toFloat() returns 0 for non-numeric input, so 'abc + 1' answers 1 with status 200.",
+    "fix": "Parse with strtod and check the end pointer; return 400 on invalid numbers."
+   },
+   {
+    "line": 104,
+    "severity": "risk",
+    "what": "Overflow or NaN (e.g. 3e38 * 10) is printed as inf/nan unquoted, which is invalid JSON and breaks response.json() in the page.",
+    "fix": "Check isfinite(result) and return 400 with an error body."
+   },
+   {
+    "line": 126,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials leave the board hanging in setup() forever.",
+    "fix": "Add a millis() deadline (e.g. 20 s), then show failure and restart or retry."
+   },
+   {
+    "line": 115,
+    "severity": "style",
+    "what": "while(1) halts the whole sketch if the OLED is absent, though the server does not depend on it.",
+    "fix": "Continue without the display."
+   }
+  ]
+ },
+ {
+  "path": "sketches/servers/RSSI-server/RSSI-server.ino",
+  "title": "WiFi Signal Strength Server",
+  "purpose": "Hand-rolled HTTP server on port 80 serving a status page and /status JSON with IP and RSSI; OLED shows the same.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 130,
+    "severity": "risk",
+    "what": "readStringUntil('\\r') blocks up to the 1 s default timeout for any client that connects and sends nothing, and the String is unbounded until then; one idle connection stalls the OLED and all other clients.",
+    "fix": "client.setTimeout(200); read with a length cap or check client.available() first."
+   },
+   {
+    "line": 103,
+    "severity": "risk",
+    "what": "While WiFi is down the loop calls WiFi.reconnect() plus delay(1000) every pass, blocking the server and OLED and restarting the connect attempt each second.",
+    "fix": "Retry on a millis() timer (e.g. 10 s) and never delay in loop()."
+   },
+   {
+    "line": 134,
+    "severity": "style",
+    "what": "Every request that is not /status, including /favicon.ico, gets the full page with 200; there is no 404.",
+    "fix": "Match 'GET / ' exactly and send 404 otherwise."
+   }
+  ]
+ },
+ {
+  "path": "sketches/servers/ThemedCalc/ThemedCalc.ino",
+  "title": "Web Calculator, Theme Toggle",
+  "purpose": "Same calculator web server as CalcServer, with a light/dark checkbox that adds a CSS class and stores it in localStorage.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 31,
+    "severity": "bug",
+    "what": "The theme toggle adds class 'dark' to body (lines 66, 69) but no CSS rule for body.dark exists in the stylesheet (lines 31-41), so the toggle changes nothing visible.",
+    "fix": "Add rules such as body.dark{background:#121212;color:#eee} form dark variants."
+   },
+   {
+    "line": 125,
+    "severity": "bug",
+    "what": "String(float) gives 2 decimals, so small results show as 0.00 (1 / 1000).",
+    "fix": "Use double and String(value, 6)."
+   },
+   {
+    "line": 148,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout and can hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 103,
+    "severity": "risk",
+    "what": "toFloat() maps non-numeric input to 0 and answers 200; inf/nan results at line 126 produce invalid JSON.",
+    "fix": "Validate with strtod and isfinite(); return 400."
+   },
+   {
+    "line": 137,
+    "severity": "style",
+    "what": "while(1) halts everything if the OLED is absent.",
+    "fix": "Continue without the display."
+   }
+  ]
+ },
+ {
+  "path": "sketches/servers/calc-ngrok/calc-ngrok.ino",
+  "title": "Calculator Server for ngrok",
+  "purpose": "Serves a form-based calculator (POST /calculate) and shows IP and WiFi status on an OLED; retries WiFi on loss.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 51,
+    "severity": "bug",
+    "what": "The raw string started at line 21 is never closed here: ')\" + result + R\"rawliteral(' is only a quote inside it (the terminator is ')rawliteral\"'), so the result is never inserted and that text is shown literally in the page.",
+    "fix": "Write: ... <p id=\"result\">)rawliteral\" + result + R\"rawliteral(</p> ...",
+    "fixed": true
+   },
+   {
+    "line": 142,
+    "severity": "bug",
+    "what": "connectToWiFi() calls itself after every failed 30 s attempt: unbounded recursion that grows the stack and blocks the server for the whole retry.",
+    "fix": "Make it return bool and retry from loop() with a non-blocking timer.",
+    "fixed": true
+   },
+   {
+    "line": 60,
+    "severity": "risk",
+    "what": "atof() turns non-numeric input into 0 and the answer is still shown as a result.",
+    "fix": "Validate with strtod end pointer; show an error."
+   },
+   {
+    "line": 100,
+    "severity": "style",
+    "what": "for(;;) halts the sketch if the OLED is absent.",
+    "fix": "Continue without the display."
+   },
+   {
+    "line": 157,
+    "severity": "risk",
+    "what": "Intended to sit behind an ngrok tunnel but has no authentication or rate limit on /calculate.",
+    "fix": "Add a shared token check or keep the tunnel private."
+   }
+  ]
+ },
+ {
+  "path": "sketches/servers/online-LED-control/online-LED-control.ino",
+  "title": "Web LED Control, Two LEDs",
+  "purpose": "Serves ON/OFF buttons that switch a red and a green LED through GET routes; the OLED shows the IP.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED",
+   "2 LEDs"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "LED GPIO 25, 26; I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 117,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 128,
+    "severity": "risk",
+    "what": "State-changing routes are GET and unauthenticated: link prefetch, a crawler or any page on the LAN can toggle the LEDs.",
+    "fix": "Use HTTP_POST for /red/on etc. (form buttons) and optionally a token."
+   },
+   {
+    "line": 141,
+    "severity": "risk",
+    "what": "WiFi.reconnect() is called on every loop pass while offline (thousands per second), which can disrupt the stack's own auto-reconnect.",
+    "fix": "Retry on a timer (e.g. every 10 s) or rely on setAutoReconnect(true)."
+   },
+   {
+    "line": 99,
+    "severity": "style",
+    "what": "Halts forever if the OLED is absent although the LED server does not need it.",
+    "fix": "Continue without the display."
+   }
+  ]
+ },
+ {
+  "path": "sketches/servers/wifi-LED-control-switches/wifi-LED-control-switches.ino",
+  "title": "Web LED Switches, Three LEDs",
+  "purpose": "Serves three toggle switches calling GET routes for red, green and blue (onboard) LEDs; the OLED shows states and IP.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED",
+   "2 LEDs + onboard LED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "LED GPIO 25, 26, 2; I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 143,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 156,
+    "severity": "risk",
+    "what": "State-changing routes are GET and unauthenticated, so any LAN page, prefetch or crawler can toggle the LEDs.",
+    "fix": "Use POST handlers, optionally with a token."
+   },
+   {
+    "line": 78,
+    "severity": "bug",
+    "what": "fetch() ignores the response and errors: if a request fails the switch shows a state the board never applied, and other clients are not updated until reload.",
+    "fix": "Check response.ok and revert the checkbox on failure; poll a /state route."
+   },
+   {
+    "line": 172,
+    "severity": "risk",
+    "what": "WiFi.reconnect() runs on every loop pass while offline, which can disrupt the stack's own reconnect.",
+    "fix": "Retry on a timer or use setAutoReconnect(true)."
+   }
+  ]
+ }
+]

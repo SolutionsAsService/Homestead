@@ -1,0 +1,39 @@
+[
+ {
+  "path": "sketches/wifi/basic-WiFi-connect/basic-WiFi-connect.ino",
+  "title": "Connect and Print RSSI",
+  "purpose": "Connects to WiFi in station mode, then prints the signal strength (RSSI) to Serial once per second.",
+  "hardware": [
+   "ESP32 or ESP8266"
+  ],
+  "libraries": [
+   "WiFi"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 12,
+    "severity": "risk",
+    "what": "Connect loop has no timeout; with wrong credentials it dots forever and never reaches loop().",
+    "fix": "Add an attempt/millis limit and report failure."
+   }
+  ]
+ },
+ {
+  "path": "sketches/wifi/wifi-check-serial/wifi-check-serial.ino",
+  "title": "WiFi Connect Diagnostic",
+  "purpose": "Tries to join WiFi for up to 15 seconds, printing the status code each attempt, then reports success with IP or failure.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "WiFi"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": []
+ }
+]

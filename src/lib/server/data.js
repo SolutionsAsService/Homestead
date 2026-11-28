@@ -6,11 +6,11 @@ import { load as yamlLoad } from 'js-yaml';
 
 const ROOT = process.cwd();
 // left out of the site on purpose: its message text is abusive and it sends automatically
-export const EXCLUDED = new Set(['ESP/Email/SMTP-bot-2/SMTP-bot-2.ino']);
+export const EXCLUDED = new Set(['sketches/email/SMTP-bot-2/SMTP-bot-2.ino']);
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['.git', 'node_modules', '.svelte-kit', 'site', 'static', 'src', '_src'].includes(e.name)) continue;
+    if (['.git', 'node_modules'].includes(e.name)) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, out);
     else if (e.name.endsWith('.ino')) out.push(path.relative(ROOT, p).split(path.sep).join('/'));
@@ -19,25 +19,19 @@ function walk(dir, out = []) {
 }
 
 export function sketchesOnDisk() {
-  return walk(ROOT).sort();
+  return walk(path.join(ROOT, 'sketches')).sort();
 }
 
-function groupOf(p, groups, needsWifi) {
-  const parent = path.posix.dirname(path.posix.dirname(p));
-  for (const g of groups) {
-    const ps = Array.isArray(g.path) ? g.path : [g.path];
-    if (ps.includes(parent)) return g.id === 'basics' && needsWifi ? 'clocks' : g.id;
-  }
-  return null;
-}
+// the sketch's group is its folder: sketches/<group>/<sketch>/<sketch>.ino
+const groupOf = (p) => p.split('/')[1];
 
 let cache;
 export function getData() {
   if (cache) return cache;
-  const groups = JSON.parse(fs.readFileSync(path.join(ROOT, '_src/data/groups.json'), 'utf8'));
+  const groups = JSON.parse(fs.readFileSync(path.join(ROOT, 'review/groups.json'), 'utf8'));
   const review = {};
-  for (const f of fs.readdirSync(path.join(ROOT, '_src/review')).filter((f) => f.endsWith('.json')).sort()) {
-    for (const it of JSON.parse(fs.readFileSync(path.join(ROOT, '_src/review', f), 'utf8'))) {
+  for (const f of fs.readdirSync(path.join(ROOT, 'review/findings')).filter((f) => f.endsWith('.json')).sort()) {
+    for (const it of JSON.parse(fs.readFileSync(path.join(ROOT, 'review/findings', f), 'utf8'))) {
       const file = path.join(ROOT, it.path);
       const n = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').length : 0;
       for (const i of it.issues || []) if (!Number.isInteger(i.line) || i.line > n + 40) i.line = null;
@@ -53,8 +47,8 @@ export function getData() {
   for (const p of listed) {
     if (!review[p]) continue;
     const s = { ...review[p] };
-    s.group = groupOf(p, groups, !!s.needs_wifi);
-    if (!s.group) problems.push(`${p}: in no group`);
+    s.group = groupOf(p);
+    if (!groups.some((g) => g.id === s.group)) problems.push(`${p}: in no group`);
     s.uses_secrets = fs.readFileSync(path.join(ROOT, p), 'utf8').includes('#include "secrets.h"');
     s.id = path.posix.basename(p, '.ino').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     cat.push(s);

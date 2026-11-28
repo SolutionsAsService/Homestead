@@ -1,6 +1,6 @@
 """Recompute every figure the pages print, with code that does not import build.py.
 
-    python3 _src/check_figures.py        exit 1 on any mismatch
+    python3 tools/check_figures.py        exit 1 on any mismatch
 """
 import html
 import json
@@ -20,15 +20,15 @@ def chk(name, printed, actual):
     rows.append((name, str(printed), str(actual), "match" if str(printed) == str(actual) else "MISMATCH"))
 
 
-EXCLUDED = {"ESP/Email/SMTP-bot-2/SMTP-bot-2.ino"}  # left out of the site on purpose (see build.py)
-inos = [p for p in ROOT.rglob("*.ino") if ".git" not in p.parts and str(p.relative_to(ROOT)) not in EXCLUDED]
+EXCLUDED = {"sketches/email/SMTP-bot-2/SMTP-bot-2.ino"}  # left out of the site on purpose (see build.py)
+inos = [p for p in (ROOT / "sketches").rglob("*.ino") if str(p.relative_to(ROOT)) not in EXCLUDED]
 n = len(inos)
 chk("every sketch sits in a folder with its own name", sum(p.parent.name == p.stem for p in inos), n)
 code = text("code.html")
 chk("code page: sketch count in the lead", re.search(r"(\d+) small sketches", code).group(1), n)
 chk("code page: Browse button", re.search(r"Browse all (\d+) sketches", code).group(1), n)
 chk("sketches page: rows", len(re.findall(r'<tr><th scope="row">', raw("sketches.html"))), n)
-groups = json.loads((ROOT / "_src" / "data" / "groups.json").read_text())
+groups = json.loads((ROOT / "review" / "groups.json").read_text())
 gp = sorted(SITE.glob("g-*.html"))
 chk("group pages", len(gp), len(groups))
 chk("cards across groups", sum(len(re.findall(r'<li class="sk" id=', p.read_text())) for p in gp), n)
@@ -72,7 +72,7 @@ chk("garden: every crop's days to harvest is on the page", all(html.escape(str(i
 ck = yaml.safe_load((D / "coop/chickens.yaml").read_text())["items"]
 chk("coop: rows", len(re.findall(r'<tr><th scope="row">', raw("coop.html"))) - len(ck), len(ck))
 # every data row has a quote, and where the fetched pages are cached the quote occurs in them
-cache = ROOT / "_src" / "cache"
+cache = ROOT / "tools" / ".cache"
 chk("every data row has a source and a quote", all(i.get("source") and i.get("quote") for i in fw + cp + vg + ck), True)
 # the cabinet: each drawer label count equals the data
 cab = raw("index.html")
@@ -81,7 +81,7 @@ for k, v in want.items():
     chk(f"cabinet: {k} drawer count in the label", re.search(rf'aria-label="{k.capitalize()}: (\d+) ', cab).group(1), v)
 # review totals
 rev = {}
-for f in (ROOT / "_src" / "review").glob("*.json"):
+for f in (ROOT / "review" / "findings").glob("*.json"):
     for it in json.loads(f.read_text()):
         rev[it["path"]] = it
 chk("review entries", len(rev), n)
@@ -107,7 +107,7 @@ chk("OLED: blue pixels only in the bottom half", all(y >= 16 for (x, y), c in li
 art = []
 for y in range(32):
     art.append("".join("#" if (x, y) in lit else "." for x in range(128)))
-(ROOT / "_src" / "oled.txt").write_text("\n".join(art) + "\n")
+(ROOT / "tools" / ".cache").mkdir(exist_ok=True); (ROOT / "tools" / ".cache" / "oled.txt").write_text("\n".join(art) + "\n")
 # the sub-line prints the same count
 chk("OLED aria-label count", re.search(r"and (\d+) SKETCHES", b).group(1), n)
 png = (SITE / "og.png").read_bytes()

@@ -1,0 +1,95 @@
+[
+ {
+  "path": "sketches/collars/GPS-1/GPS-1.ino",
+  "title": "GPS coordinates on OLED",
+  "purpose": "Reads NMEA from a GPS module on GPIO16/17 with TinyGPSPlus and shows latitude and longitude on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "NEO-6M GPS module",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "TinyGPSPlus",
+   "SoftwareSerial (EspSoftwareSerial)"
+  ],
+  "pins": "GPS RX 16, GPS TX 17; OLED I2C default (SDA 21, SCL 22)",
+  "needs_wifi": false,
+  "status": "unclear",
+  "issues": [
+   {
+    "line": 5,
+    "severity": "risk",
+    "what": "<SoftwareSerial.h> is not part of the ESP32 Arduino core; it compiles only if the third-party EspSoftwareSerial library is installed, and GPIO16/17 are the hardware UART2 pins anyway.",
+    "fix": "Use HardwareSerial: Serial2.begin(9600, SERIAL_8N1, 16, 17) and feed Serial2 to gps.encode()."
+   },
+   {
+    "line": 59,
+    "severity": "risk",
+    "what": "TinyGPSPlus location.isValid() stays true after the first fix even if the fix is later lost, so stale coordinates are shown as current.",
+    "fix": "Also require gps.location.age() < 2000 (or 5000) ms."
+   },
+   {
+    "line": 42,
+    "severity": "style",
+    "what": "randomSeed(analogRead(0)) is unused.",
+    "fix": "Remove it."
+   }
+  ]
+ },
+ {
+  "title": "Weather clock with icon",
+  "purpose": "Shows NTP time, date, temperature in C and F, description, humidity, wind and a small weather icon on a 128x32 OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED (I2C 0x3C)"
+  ],
+  "libraries": [
+   "WiFi",
+   "HTTPClient",
+   "ArduinoJson",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "time.h"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 171,
+    "severity": "bug",
+    "what": "retryWeatherFetch() loops only while lastWeather == 0, but fetchWeather() sets lastWeather = millis() on every attempt. After the first fetch the 10-minute call at L79 never calls fetchWeather() again, so weather freezes at its startup values (and failed first fetches are never retried).",
+    "fix": "Call fetchWeather() directly from loop() and have it return success/failure; keep lastWeather unchanged on failure and retry sooner.",
+    "fixed": true
+   },
+   {
+    "line": 114,
+    "severity": "risk",
+    "what": "Time sync: after 3 failures the loop makes a 4th getLocalTime() call, and if that succeeds retries==3 still returns false (L119). Failed syncs never set lastNTP, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass (L78) and freezes the display.",
+    "fix": "Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call."
+   },
+   {
+    "line": 141,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+   },
+   {
+    "line": 18,
+    "severity": "risk",
+    "what": "POSIX TZ \"MST7MDT\" has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November.",
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+   },
+   {
+    "line": 149,
+    "severity": "style",
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+   }
+  ],
+  "path": "sketches/collars/weather-clock-OLED-2/weather-clock-OLED-2.ino"
+ }
+]

@@ -1,0 +1,125 @@
+[
+ {
+  "path": "sketches/email/SMTP-basic/SMTP-basic.ino",
+  "title": "Send One Test Email",
+  "purpose": "Connects to WiFi, then sends a single plain-text test email through Gmail SMTP (port 465) to RECIPIENT_EMAIL and stops.",
+  "hardware": [
+   "ESP32 or ESP8266"
+  ],
+  "libraries": [
+   "WiFi",
+   "ESP_Mail_Client"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 89,
+    "severity": "risk",
+    "what": "Sends exactly one email per boot (setup() only; loop() is empty) to RECIPIENT_EMAIL from secrets.h; a brownout or crash boot loop would send one per reboot. Recipient is not changeable at runtime.",
+    "fix": "Accept for a test; add an RTC/NVS sent flag if the board may reboot repeatedly."
+   },
+   {
+    "line": 38,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout.",
+    "fix": "Add a millis() deadline, then give up or restart."
+   },
+   {
+    "line": 79,
+    "severity": "style",
+    "what": "gmt_offset = 3 is a hard-coded time zone that only matters for log timestamps.",
+    "fix": "Set it to the local offset."
+   }
+  ]
+ },
+ {
+  "path": "sketches/email/email-bot-1/email-bot-1.ino",
+  "title": "Email Every 30 Seconds",
+  "purpose": "Sends a plain-text test email via Gmail SMTP to RECIPIENT_EMAIL every 30 seconds, forever; reconnects WiFi with a 15 s timeout.",
+  "hardware": [
+   "ESP32 or ESP8266"
+  ],
+  "libraries": [
+   "WiFi",
+   "ESP_Mail_Client"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 28,
+    "severity": "risk",
+    "what": "Rate: one email every 30 s (120/hour, 2880/day) to the single RECIPIENT_EMAIL from secrets.h, with no maximum count and no backoff; failures retry at the same pace. Interval is a const edited in source; Gmail will throttle or lock the account.",
+    "fix": "Add a send cap, back off on failure and raise the interval to minutes."
+   },
+   {
+    "line": 136,
+    "severity": "bug",
+    "what": "The comment says 'if connected' but sendEmail() is called even when WiFi is down after a failed reconnect.",
+    "fix": "Add WiFi.status()==WL_CONNECTED to the condition."
+   },
+   {
+    "line": 131,
+    "severity": "risk",
+    "what": "connectToWiFi() blocks up to 15 s in loop() each pass while offline, delaying timers and callbacks.",
+    "fix": "Retry on a timer instead."
+   },
+   {
+    "line": 114,
+    "severity": "style",
+    "what": "Infinite loop after the initial WiFi failure instead of retrying or restarting.",
+    "fix": "Call ESP.restart() after a delay."
+   }
+  ]
+ },
+ {
+  "path": "sketches/email/email-spam2/email-spam2.ino",
+  "title": "Email Bot with OLED Status",
+  "purpose": "Sends a Gmail SMTP test email to RECIPIENT_EMAIL every EMAIL_INTERVAL_SECONDS (default 30); a 128x64 OLED shows status and countdown.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x64 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "ESP_Mail_Client"
+  ],
+  "pins": "I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 541,
+    "severity": "bug",
+    "what": "Compile error: smtpConnected is assigned at lines 541, 657 and 801 but never declared.",
+    "fix": "Add 'bool smtpConnected = false;' with the globals, or remove the three uses.",
+    "fixed": true
+   },
+   {
+    "line": 97,
+    "severity": "risk",
+    "what": "Rate: one email every 30 s by default (2880/day) to the single RECIPIENT_EMAIL from secrets.h; interval is the EMAIL_INTERVAL_SECONDS macro edited in source. No cap on total count, and failures are retried at the same pace.",
+    "fix": "Add a maximum count/daily cap and exponential backoff; default to minutes.",
+    "fixed": true
+   },
+   {
+    "line": 822,
+    "severity": "risk",
+    "what": "lastEmailTime is reset after a send attempt even if WiFi was down, and sendEmail() blocks the loop (SMTP + 15 s WiFi wait), freezing the OLED countdown.",
+    "fix": "Keep it as is for rate limiting but show 'SENDING' and avoid blocking, or accept."
+   },
+   {
+    "line": 461,
+    "severity": "style",
+    "what": "Body reports emailsSent+1 as 'Messages sent this session' before the send succeeds.",
+    "fix": "Label it 'attempt'."
+   }
+  ]
+ }
+]
