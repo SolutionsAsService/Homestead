@@ -85,7 +85,7 @@ void onGotIP(WiFiEvent_t event, WiFiEventInfo_t info) {
   Serial.println(WiFi.localIP());
   wifiReady = true;
   // Reset timer so we fetch immediately
-  lastUpdate = 0;
+  lastUpdate = millis() - updateInterval;   // fetch right away on connect, then every updateInterval
 }
 
 // ── Event: Disconnected ──────────────────────────────────────────────

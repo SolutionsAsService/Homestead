@@ -104,6 +104,11 @@ def load_review():
     out = {}
     for f in sorted((SRC / "review").glob("*.json")):
         for it in json.loads(f.read_text(encoding="utf-8")):
+            p = ROOT / it["path"]
+            nlines = len(p.read_text(encoding="utf-8", errors="replace").splitlines()) if p.exists() else 0
+            for i in it.get("issues", []):
+                if not isinstance(i.get("line"), int) or i["line"] > nlines + 40:   # the reviewers' line numbers are pre-fix; far past the end is a mistake
+                    i["line"] = None
             out[it["path"]] = it
     return out
 
@@ -288,7 +293,7 @@ def sketch_card(s):
         label = "Defects found, some fixed"
     det = ""
     if issues:
-        rows = "".join(f'<li class="iss iss-{e(i["severity"])}"><span class="sev">{e(i["severity"])}</span> <span class="ln">line {i["line"]}</span>{' <span class="fixed">Fixed in this change</span>' if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for i in issues)
+        rows = "".join(f'<li class="iss iss-{e(i["severity"])}"><span class="sev">{e(i["severity"])}</span> <span class="ln">{"line " + str(i["line"]) if i["line"] else "line not located"}</span>{' <span class="fixed">Fixed in this change</span>' if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for i in issues)
         det = f'<details class="issues"><summary>{len(issues)} review finding{"s" if len(issues) != 1 else ""}</summary><ul>{rows}</ul></details>'
     wifi = ('<a class="tag tag-link" href="start.html#secrets">Wi-Fi + secrets.h</a>' if s.get("uses_secrets") else '<span class="tag">Wi-Fi</span>') if s.get("needs_wifi") else ""
     pins = f'<p class="pins"><strong>Pins:</strong> {e(s["pins"])}</p>' if s.get("pins") else ""
@@ -347,12 +352,12 @@ def page_sketches(groups, cat, count):
                  f'<td>{("yes + secrets.h" if s.get("uses_secrets") else "yes") if s.get("needs_wifi") else "no"}</td><td><span class="badge badge-{cls}">{label}</span></td><td>{len(s.get("issues", []))}</td></tr>')
     body = f"""{band("Sketches", f"All {count} sketches", "54 of the repository's 55 sketches in one table (one email sketch is left out on purpose; see Start). Status is a by-reading review of the code as it was before the fixes: nothing was compiled or run. Open a group for what each one does, its pins and the review findings.")}
 <section class="wrap block">
-  <div class="filter"><label for="q">Filter</label> <input id="q" type="search" placeholder="weather, OLED, RFID, email..." autocomplete="off"> <label class="chk"><input id="wf" type="checkbox"> Wi-Fi sketches only</label> <span id="shown" aria-live="polite"></span></div>
+  <div class="filter"><label for="q">Filter</label> <input id="q" type="search" placeholder="weather, OLED, RFID, email..." autocomplete="off"> <button id="wf" type="button" class="tog" aria-pressed="false">Wi-Fi sketches only</button> <span id="shown" aria-live="polite"></span></div>
   <div class="tablewrap"><table class="all" id="t"><thead><tr><th scope="col">Sketch</th><th scope="col">Group</th><th scope="col">Add-on parts</th><th scope="col">Wi-Fi</th><th scope="col">Review</th><th scope="col">Findings</th></tr></thead><tbody>{rows}</tbody></table></div>
   <script>
   (function(){{var q=document.getElementById('q'),w=document.getElementById('wf'),rows=[].slice.call(document.querySelectorAll('#t tbody tr')),out=document.getElementById('shown');
-  function go(){{var t=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){{var ok=(!t||r.textContent.toLowerCase().indexOf(t)>-1)&&(!w.checked||r.cells[3].textContent.indexOf('yes')===0);r.hidden=!ok;if(ok)n++}});out.textContent=n+' of '+rows.length+' shown'}}
-  q.addEventListener('input',go);w.addEventListener('change',go);go()}})();
+  function go(){{var t=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){{var ok=(!t||r.textContent.toLowerCase().indexOf(t)>-1)&&(w.getAttribute('aria-pressed')!=='true'||r.cells[3].textContent.indexOf('yes')===0);r.hidden=!ok;if(ok)n++}});out.textContent=n+' of '+rows.length+' shown'}}
+  q.addEventListener('input',go);w.addEventListener('click',function(){{w.setAttribute('aria-pressed',w.getAttribute('aria-pressed')==='true'?'false':'true');go()}});go()}})();
   </script>
 </section>"""
     return layout("sketches", f"All {count} Homestead sketches in one table", f"A table of every Homestead sketch: group, add-on parts, whether it needs Wi-Fi, its review status and how many findings.", body, crumb="Sketches")
@@ -373,7 +378,7 @@ def page_group(g, cat, groups):
     body = f"""{band("Group", e(g["title"]), e(g["blurb"]))}
 <section class="wrap block">
   <p class="count"><strong>{n}</strong> sketch{"es" if n != 1 else ""} · <strong>{bugs}</strong> bug finding{"s" if bugs != 1 else ""} from the review</p>
-  <p class="note">Status and findings come from a read-through by reviewers, who were AI assistants, of the code as it was before fixes; the repository owner's checks covered 13 findings. Treat each as a lead, not a proven fault. Nothing was compiled or run.</p>
+  <p class="note">Status and findings come from a read-through by reviewers, who were AI assistants, of the code as it was before fixes; the repository owner's checks covered 13 findings. Treat each as a lead, not a proven fault. Line numbers refer to the code as it was reviewed, before the fixes, so they can be a few lines off now, and a few findings could not be tied to a line. Nothing was compiled or run.</p>
   {extra}
   <nav class="quick" aria-label="Sketches in this group"><ul>{quick}</ul></nav>
   <ul class="sks">{cards}</ul>
@@ -428,7 +433,7 @@ def page_review(cat, count, changes):
             nfixed += bool(i.get("fixed"))
     bugs = [(s, i) for s in cat for i in s.get("issues", []) if i["severity"] == "bug"]
     bugs.sort(key=lambda t: t[0]["path"])
-    rows = "".join(f'<li><a href="{link(s["path"])}#L{i["line"]}">{e(s["title"])}, line {i["line"]}</a>:{" <strong>(fixed)</strong>" if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for s, i in bugs)
+    rows = "".join(f'<li><a href="{link(s["path"])}{"#L" + str(i["line"]) if i["line"] else ""}">{e(s["title"])}{", line " + str(i["line"]) if i["line"] else ""}</a>:{" <strong>(fixed)</strong>" if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for s, i in bugs)
     ch = "".join(f"<li>{e(c)}</li>" for c in changes)
     statuses = {}
     for s in cat:
@@ -440,7 +445,7 @@ def page_review(cat, count, changes):
   <p>{nfixed} of these findings were fixed in the same change that added this site; they are marked "Fixed in this change" on the group pages, and the status labels describe the sketches as reviewed, before those fixes. None of the fixes was compiled or run on a board.</p>
   <p>{statuses.get("works as far as reading shows", 0)} sketches read fine, {statuses.get("has defects", 0)} have defects and {statuses.get("unclear", 0)} were unclear.</p>
   <h2 id="secrets">Secrets that were committed</h2>
-  <p>Before this change, 27 sketches contained a real-looking home Wi-Fi password and seven contained what look like live API keys (OpenWeatherMap in six sketches, Finnhub in one; counted from the commit before the change). They are removed from the files now, but <strong>a removed secret is still in the git history</strong>. Change the Wi-Fi password and revoke and reissue both API keys; the keys are not repeated here.</p>
+  <p>Before this change, 27 sketches contained a real-looking home Wi-Fi password and seven contained what look like live API keys (OpenWeatherMap in six sketches, Finnhub in one; counted from the commit before the change). They are removed from the files now, but <strong>a removed secret is still in the git history</strong>. Change the Wi-Fi password, revoke and reissue both API keys, and change the email app password if you ever put a real one in an email sketch; none of the values is repeated here.</p>
   <h2 id="changed">What was changed in the repository</h2>
   <ul class="plain">{ch}</ul>
   <h2 id="bugs">The bug findings</h2>
