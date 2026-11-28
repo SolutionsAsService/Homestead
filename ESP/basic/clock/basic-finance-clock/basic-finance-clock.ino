@@ -20,7 +20,7 @@ const char* timezone   = "MST7MDT"; // Mountain Standard/Daylight
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL;  // 10 min
 const unsigned long NTP_INTERVAL     = 30UL * 60UL * 1000UL;  // 30 min
-const unsigned long STOCK_INTERVAL   =      60UL * 1000UL;   // 1 min
+const unsigned long STOCK_INTERVAL   = 4UL * 60UL * 60UL * 1000UL;   // 4 h: the free Alpha Vantage tier allows 25 calls a day and each refresh makes one per symbol
 
 // —— OLED config —— //
 #define SCREEN_WIDTH 128

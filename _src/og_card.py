@@ -11,7 +11,7 @@ import build
 count = len(build.sketches_on_disk())
 svg = build.board(count)
 html = f"""<!doctype html><meta charset="utf-8"><style>
-*{{box-sizing:border-box}}body{{margin:0;width:1200px;height:630px;background:{build.PCB};color:#fff;font:400 30px/1.3 system-ui,Arial,sans-serif;position:relative;overflow:hidden}}
+*{{box-sizing:border-box}}body{{margin:0;width:1200px;height:630px;background:{build.HERO};color:#fff;font:400 30px/1.3 system-ui,Arial,sans-serif;position:relative;overflow:hidden}}
 .t{{position:absolute;left:64px;top:150px;width:420px}}h1{{margin:0;font:900 92px/1 system-ui,Arial,sans-serif}}
 p{{margin:22px 0 0;font-size:30px;color:{build.SILK}}}.k{{font:800 22px system-ui;letter-spacing:.12em;text-transform:uppercase;color:{build.PIX_Y};margin:0 0 14px}}
 .c{{position:absolute;right:48px;top:95px;width:660px}}.c svg{{width:660px;height:auto}}.b-silk{{font:700 20px ui-monospace,Menlo,monospace;fill:{build.SILK}}}

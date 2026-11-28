@@ -25,7 +25,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 // ── Timing & State ───────────────────────────────────────────────────
 volatile bool wifiReady = false;
 unsigned long lastUpdate = 0;
-const unsigned long updateInterval = 60000; // 1 minute
+const unsigned long updateInterval = 4UL * 60UL * 60UL * 1000UL; // 4 hours: 4 symbols x 6 refreshes = 24 calls a day, inside the free Alpha Vantage limit of 25
 uint8_t nextSymbolIndex = 0;
 
 // ── Forward Declarations ────────────────────────────────────────────

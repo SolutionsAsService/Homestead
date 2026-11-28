@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge functions: 1 Homestead sketches</title>
+<meta name="description" content="One sketch: a small function endpoint served from the board. 1 sketches with what each does, what it needs and the review findings.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E6B4A">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://homestead.shadw.app/g-edge-functions">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Homestead">
+<meta property="og:title" content="Edge functions: 1 Homestead sketches">
+<meta property="og:description" content="One sketch: a small function endpoint served from the board. 1 sketches with what each does, what it needs and the review findings.">
+<meta property="og:url" content="https://homestead.shadw.app/g-edge-functions">
+<meta property="og:image" content="https://homestead.shadw.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small OLED module on a green circuit board showing HOMESTEAD in amber pixels.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://homestead.shadw.app/#site", "url": "https://homestead.shadw.app/", "name": "Homestead", "inLanguage": "en"}, {"@type": "WebPage", "@id": "https://homestead.shadw.app/g-edge-functions#page", "url": "https://homestead.shadw.app/g-edge-functions", "name": "Edge functions: 1 Homestead sketches", "description": "One sketch: a small function endpoint served from the board. 1 sketches with what each does, what it needs and the review findings.", "isPartOf": {"@id": "https://homestead.shadw.app/#site"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://homestead.shadw.app/"}, {"@type": "ListItem", "position": 2, "name": "Edge functions", "item": "https://homestead.shadw.app/g-edge-functions"}]}]}</script>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="index.html" aria-label="Homestead, home"><span class="chip" aria-hidden="true"></span><span>Homestead</span></a>
+    <nav aria-label="Main"><ul class="nav"><li><a href="index.html">Home</a></li><li><a href="sketches.html" aria-current="page">Sketches</a></li><li><a href="sealers.html">Sealers</a></li><li><a href="start.html">Start</a></li><li><a href="review.html">Review</a></li></ul></nav>
+  </div>
+</header>
+<main id="main">
+<div class="band"><header class="page-head wrap"><p class="kicker">Group</p><h1>Edge functions</h1><p class="plain">One sketch: a small function endpoint served from the board.</p></header></div>
+<section class="wrap block">
+  <p class="count"><strong>1</strong> sketch · <strong>2</strong> bug findings from the review</p>
+  
+  <ul class="sks"><li class="sk" id="basicfunction"><div class="sk-head"><h3>Hall Sensor Web Page</h3><span class="badge badge-bad">Has defects</span><span class="tag">Wi-Fi</span></div><p class="purpose">Reads the ESP32 internal hall sensor, shows it on an OLED and serves it at /hall for a polling web page.</p><ul class="chips" aria-label="Hardware"><li>ESP32 (classic, internal hall sensor)</li><li>SSD1306 128x32 OLED</li></ul><p class="libs"><strong>Libraries:</strong> WiFi, WebServer, Wire, Adafruit_GFX, Adafruit_SSD1306</p><p class="pins"><strong>Pins:</strong> I2C default SDA 21, SCL 22 (hall sensor uses GPIO36/39 internally)</p><details class="issues"><summary>4 review findings</summary><ul><li class="iss iss-bug"><span class="sev">bug</span> <span class="ln">line 138</span> delay(1000) in loop() after handleClient() means web requests wait up to a second; the page polls every second, so responses lag and requests pile up. <span class="fix"><strong>Fix:</strong> Replace with a millis() timer for the OLED/Serial update and no delay.</span></li><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 57</span> hall_sensor_read() is an IDF call, not the Arduino hallRead(); it exists only on the classic ESP32 and was removed with the hall driver in Arduino-ESP32 core 3.x / IDF 5, so the sketch will not compile there or on S2/S3/C3. <span class="fix"><strong>Fix:</strong> State the supported core version, or drop the hall sensor for a supported input.</span></li><li class="iss iss-bug"><span class="sev">bug</span> <span class="ln">line 131</span> On the 32 px display, size-2 text at y=5 and y=20 overlaps and the second line (16 px tall) runs off the bottom at 36 px. <span class="fix"><strong>Fix:</strong> Use size 1, or put &#x27;Hall:&#x27; and the value on one size-2 line at y=8.</span></li><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 79</span> The WiFi wait is bounded, but when it fails the server still starts and nothing retries. <span class="fix"><strong>Fix:</strong> Retry WiFi in loop() on a timer.</span></li></ul></details><p class="src"><a href="https://github.com/SolutionsAsService/Homestead/blob/main/ESP/edge-functions/basicFunction/basicFunction.ino">ESP/edge-functions/basicFunction/basicFunction.ino</a></p></li></ul>
+  <nav class="other" aria-label="Other groups"><h2>Other groups</h2><ul><li><a href="g-joystick-matrix.html">Joystick and matrix</a></li><li><a href="g-basics.html">Basics: LEDs, OLED, buttons</a></li><li><a href="g-clocks.html">Clocks</a></li><li><a href="g-weather.html">Weather</a></li><li><a href="g-wifi.html">Wi-Fi</a></li><li><a href="g-servers.html">Servers</a></li><li><a href="g-mesh.html">Mesh and I2C</a></li><li><a href="g-rfid.html">RFID</a></li><li><a href="g-email.html">Email</a></li><li><a href="g-collars.html">Collars</a></li><li><a href="g-blockchain.html">Blockchain</a></li></ul></nav>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p class="stamp"><strong>Hobby sketches.</strong> Written for ESP32 and Arduino boards and reviewed by reading: not every sketch has been compiled or run on hardware. Build at your own risk and read a sketch before you power it.</p>
+    <p class="fine"><a href="https://github.com/SolutionsAsService/Homestead">Source on GitHub</a> · MIT licence · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
+  </div>
+</footer>
+</body>
+</html>

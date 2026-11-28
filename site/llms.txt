@@ -1,0 +1,21 @@
+# Homestead
+
+> 54 ESP32 and Arduino hobby sketches, grouped and explained, with a by-reading code review. Not every sketch has been compiled or run.
+
+- [Homestead: ESP32 and Arduino sketches, what each one does](https://homestead.shadw.app/): 54 hobby sketches for ESP32 and Arduino boards, grouped and explained: clocks, weather, web servers, RFID, email, mesh and games, with what each needs and what a code review found.
+- [All 54 Homestead sketches in one table](https://homestead.shadw.app/sketches): A table of every Homestead sketch: group, add-on parts, whether it needs Wi-Fi, its review status and how many findings.
+- [Natural wood sealers: 6 finishes compared · Homestead](https://homestead.shadw.app/sealers): 6 natural wood finishes compared by drying time, coats, benefits and drawbacks, from the Homestead repository's data sheet.
+- [How to start with the Homestead sketches](https://homestead.shadw.app/start): Clone, pick a board and libraries, add your own Wi-Fi and API keys in an ignored secrets.h, read the sketch's findings, upload.
+- [What the code review of the Homestead sketches found](https://homestead.shadw.app/review): A by-reading review of all 54 sketches: 43 bug findings, 107 risks, what was changed in the repository, and the secrets that need rotating.
+- [Joystick and matrix: 5 Homestead sketches](https://homestead.shadw.app/g-joystick-matrix): Small games and tests: a joystick steering sand on an 8x8 LED matrix, and joystick readouts on an OLED. 5 sketches with what each does, what it needs and the review findings.
+- [Basics: LEDs, OLED, buttons: 13 Homestead sketches](https://homestead.shadw.app/g-basics): First-day sketches: blink patterns, a text display, a button test, a quote display, and a few Wi-Fi gadgets that grew out of them. 13 sketches with what each does, what it needs and the review findings.
+- [Clocks: 9 Homestead sketches](https://homestead.shadw.app/g-clocks): Wall-clock sketches for a small OLED: time over Wi-Fi, weather and moon icons, and finance tickers. 9 sketches with what each does, what it needs and the review findings.
+- [Weather: 2 Homestead sketches](https://homestead.shadw.app/g-weather): Weather readouts for a small OLED, current conditions and a short forecast. 2 sketches with what each does, what it needs and the review findings.
+- [Wi-Fi: 2 Homestead sketches](https://homestead.shadw.app/g-wifi): The two smallest network sketches: connect to a network, and check the connection over serial. 2 sketches with what each does, what it needs and the review findings.
+- [Servers: 7 Homestead sketches](https://homestead.shadw.app/g-servers): The ESP32 as a small web server: a status page, LED switches, a calculator, and a signal-strength monitor. 7 sketches with what each does, what it needs and the review findings.
+- [Mesh and I2C: 5 Homestead sketches](https://homestead.shadw.app/g-mesh): Boards talking to each other: a Wi-Fi master and peer, and an I2C master and slave. 5 sketches with what each does, what it needs and the review findings.
+- [RFID: 4 Homestead sketches](https://homestead.shadw.app/g-rfid): An RC522 card reader with an OLED and an RGB LED: a wiring guide, a door-style demo and name generators. 4 sketches with what each does, what it needs and the review findings.
+- [Email: 3 Homestead sketches](https://homestead.shadw.app/g-email): Sending email from an ESP32 through SMTP, from a basic send to timed bots. 3 sketches with what each does, what it needs and the review findings.
+- [Collars: 2 Homestead sketches](https://homestead.shadw.app/g-collars): Wearable experiments: a GPS readout and a weather clock. 2 sketches with what each does, what it needs and the review findings.
+- [Blockchain: 1 Homestead sketches](https://homestead.shadw.app/g-blockchain): A toy chain of blocks shown on an OLED, with RFID taps adding blocks. 1 sketches with what each does, what it needs and the review findings.
+- [Edge functions: 1 Homestead sketches](https://homestead.shadw.app/g-edge-functions): One sketch: a small function endpoint served from the board. 1 sketches with what each does, what it needs and the review findings.

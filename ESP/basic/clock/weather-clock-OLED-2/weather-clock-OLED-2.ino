@@ -170,9 +170,10 @@ void fetchWeather() {
 
 void retryWeatherFetch() {
   int retries = 0;
-  while (retries < 3 && lastWeather == 0) {
+  unsigned long before = lastWeather;   // fetchWeather() stamps lastWeather on every attempt, so compare with the old value
+  while (retries < 3 && lastWeather == before) {
     fetchWeather();
-    if (lastWeather != 0) break;
+    if (lastWeather != before) break;
     Serial.printf("  retrying weather (%d/3)…\n", retries+1);
     delay(2000);
     retries++;

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://homestead.shadw.app/</loc></url>
+  <url><loc>https://homestead.shadw.app/sketches</loc></url>
+  <url><loc>https://homestead.shadw.app/sealers</loc></url>
+  <url><loc>https://homestead.shadw.app/start</loc></url>
+  <url><loc>https://homestead.shadw.app/review</loc></url>
+  <url><loc>https://homestead.shadw.app/g-joystick-matrix</loc></url>
+  <url><loc>https://homestead.shadw.app/g-basics</loc></url>
+  <url><loc>https://homestead.shadw.app/g-clocks</loc></url>
+  <url><loc>https://homestead.shadw.app/g-weather</loc></url>
+  <url><loc>https://homestead.shadw.app/g-wifi</loc></url>
+  <url><loc>https://homestead.shadw.app/g-servers</loc></url>
+  <url><loc>https://homestead.shadw.app/g-mesh</loc></url>
+  <url><loc>https://homestead.shadw.app/g-rfid</loc></url>
+  <url><loc>https://homestead.shadw.app/g-email</loc></url>
+  <url><loc>https://homestead.shadw.app/g-collars</loc></url>
+  <url><loc>https://homestead.shadw.app/g-blockchain</loc></url>
+  <url><loc>https://homestead.shadw.app/g-edge-functions</loc></url>
+</urlset>

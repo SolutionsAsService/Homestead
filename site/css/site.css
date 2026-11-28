@@ -1,8 +1,8 @@
 /* Homestead front end. Palette: a warm workshop page, a green circuit board, the two colours of a yellow-and-blue OLED. Flat colour only. Every pair and contrast is checked by _src/build.py. */
 :root {
   --ground: #F3EEE2; --card: #FFFFFF; --ink: #1B1F1A; --muted: #55584E;
-  --pcb: #1E6B4A; --pcb-dark: #154E36; --silk: #F6F2E6;
-  --green: #1E6B4A; --amber: #8A5200; --rust: #A63A24; --blue: #1F5FA8;
+  --hero: #103D2B; --pcb: #1E6B4A; --pcb-dark: #154E36; --silk: #F6F2E6;
+  --green: #1E6B4A; --amber: #8A5200; --rust: #B3261E; --blue: #1F5FA8;
   --panel: #0B0E0C; --pix-y: #FFC247; --pix-b: #5BC8FF; --gold: #D9A441;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -30,7 +30,7 @@ code { font: .9em var(--mono); background: #E6DFCE; padding: .08em .35em; border
 .note { color: var(--muted); font-size: .9375rem; max-width: 66ch; }
 
 /* header */
-.top { background: var(--pcb-dark); }
+.top { background: var(--hero); border-bottom: 4px solid var(--pcb); }
 .top-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; min-height: 56px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 900; letter-spacing: .02em; text-decoration: none; }
 .chip { width: 26px; height: 18px; border-radius: 3px; background: var(--panel); border: 2px solid var(--gold); position: relative; display: inline-block; }
@@ -41,7 +41,7 @@ code { font: .9em var(--mono); background: #E6DFCE; padding: .08em .35em; border
 @media (min-width: 900px) { .top { position: sticky; top: 0; z-index: 10; } }
 
 /* landing: the board is the splash */
-.hero { background: var(--pcb); padding: 22px 0 34px; }
+.hero { background: var(--hero); padding: 22px 0 34px; }
 .hero-grid { display: grid; gap: 22px; align-items: center; }
 .hero .kicker { color: var(--pix-y); }
 .hero h1 { color: #FFFFFF; }
@@ -69,7 +69,7 @@ code { font: .9em var(--mono); background: #E6DFCE; padding: .08em .35em; border
 .d-m { grid-area: m; font: .8rem var(--mono); color: var(--ink); }
 
 /* inner pages: a green band */
-.band { background: var(--pcb); }
+.band { background: var(--hero); }
 .page-head { padding-top: 28px; padding-bottom: 28px; }
 .page-head h1 { font-size: clamp(2rem, 7vw, 3.4rem); max-width: 22ch; color: #FFFFFF; }
 .page-head .kicker { color: var(--pix-y); }
@@ -146,3 +146,8 @@ table.all tbody th a { display: inline-block; min-height: 24px; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .drawer { transition: transform .15s ease; } .drawer:hover { transform: translateY(-3px); } }
 @media (forced-colors: active) { .drawer, .sk, .seal, .iss { border: 2px solid CanvasText; } .badge, .tag { border: 2px solid CanvasText; } .btn { border: 2px solid ButtonText; } }
 @media print { body { background: #fff; color: #000; } .top, .skip { display: none; } .band, .hero, .foot { background: none; color: #000; } .page-head h1, .hero h1, .band a, .hero a, .foot a { color: #000; } }
+
+.fixed { font: 800 .7rem var(--font); text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 3px; background: var(--green); color: #FFFFFF; }
+
+code { overflow-wrap: anywhere; }
+.prose { overflow-wrap: anywhere; }

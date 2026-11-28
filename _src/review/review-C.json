@@ -240,7 +240,8 @@
     "line": 58,
     "severity": "bug",
     "what": "Compile error: switch() on an Arduino String with case \"UP\" etc. is not valid C++ (switch needs an integral type).",
-    "fix": "Use an enum/int for direction, or an if/else chain as in ESP-Joystick-Test."
+    "fix": "Use an enum/int for direction, or an if/else chain as in ESP-Joystick-Test.",
+    "fixed": true
    },
    {
     "line": 17,
@@ -321,7 +322,8 @@
     "line": 65,
     "severity": "bug",
     "what": "Grains are duplicated: after the first tryDiagonal moves the grain, the second call (line 66/69) runs again from the now-empty cell and moveSand sets the destination true without checking the source, creating a second grain whenever both diagonals are free.",
-    "fix": "Make tryDiagonal return bool and call the second only if the first failed (or check grid[row][col] in moveSand)."
+    "fix": "Make tryDiagonal return bool and call the second only if the first failed (or check grid[row][col] in moveSand).",
+    "fixed": true
    },
    {
     "line": 53,
@@ -543,7 +545,8 @@
     "line": 38,
     "severity": "bug",
     "what": "Word gap is wrong: sendMorseChar already ends each letter with a 3-unit gap, then the space adds 6 more, giving 9 units instead of 7 (comment at line 36 assumes only 1 unit has passed).",
-    "fix": "Change delay(6 * UNIT_TIME) to delay(4 * UNIT_TIME), as LED-morse-OLED does."
+    "fix": "Change delay(6 * UNIT_TIME) to delay(4 * UNIT_TIME), as LED-morse-OLED does.",
+    "fixed": true
    },
    {
     "line": 4,

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collars: 2 Homestead sketches</title>
+<meta name="description" content="Wearable experiments: a GPS readout and a weather clock. 2 sketches with what each does, what it needs and the review findings.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E6B4A">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://homestead.shadw.app/g-collars">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Homestead">
+<meta property="og:title" content="Collars: 2 Homestead sketches">
+<meta property="og:description" content="Wearable experiments: a GPS readout and a weather clock. 2 sketches with what each does, what it needs and the review findings.">
+<meta property="og:url" content="https://homestead.shadw.app/g-collars">
+<meta property="og:image" content="https://homestead.shadw.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small OLED module on a green circuit board showing HOMESTEAD in amber pixels.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://homestead.shadw.app/#site", "url": "https://homestead.shadw.app/", "name": "Homestead", "inLanguage": "en"}, {"@type": "WebPage", "@id": "https://homestead.shadw.app/g-collars#page", "url": "https://homestead.shadw.app/g-collars", "name": "Collars: 2 Homestead sketches", "description": "Wearable experiments: a GPS readout and a weather clock. 2 sketches with what each does, what it needs and the review findings.", "isPartOf": {"@id": "https://homestead.shadw.app/#site"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://homestead.shadw.app/"}, {"@type": "ListItem", "position": 2, "name": "Collars", "item": "https://homestead.shadw.app/g-collars"}]}]}</script>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="index.html" aria-label="Homestead, home"><span class="chip" aria-hidden="true"></span><span>Homestead</span></a>
+    <nav aria-label="Main"><ul class="nav"><li><a href="index.html">Home</a></li><li><a href="sketches.html" aria-current="page">Sketches</a></li><li><a href="sealers.html">Sealers</a></li><li><a href="start.html">Start</a></li><li><a href="review.html">Review</a></li></ul></nav>
+  </div>
+</header>
+<main id="main">
+<div class="band"><header class="page-head wrap"><p class="kicker">Group</p><h1>Collars</h1><p class="plain">Wearable experiments: a GPS readout and a weather clock.</p></header></div>
+<section class="wrap block">
+  <p class="count"><strong>2</strong> sketches · <strong>1</strong> bug finding from the review</p>
+  
+  <ul class="sks"><li class="sk" id="gps-1"><div class="sk-head"><h3>GPS coordinates on OLED</h3><span class="badge badge-unk">Unclear</span></div><p class="purpose">Reads NMEA from a GPS module on GPIO16/17 with TinyGPSPlus and shows latitude and longitude on a 128x32 OLED.</p><ul class="chips" aria-label="Hardware"><li>ESP32</li><li>NEO-6M GPS module</li><li>SSD1306 128x32 OLED (I2C 0x3C)</li></ul><p class="libs"><strong>Libraries:</strong> Wire, Adafruit_GFX, Adafruit_SSD1306, TinyGPSPlus, SoftwareSerial (EspSoftwareSerial)</p><p class="pins"><strong>Pins:</strong> GPS RX 16, GPS TX 17; OLED I2C default (SDA 21, SCL 22)</p><details class="issues"><summary>3 review findings</summary><ul><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 5</span> &lt;SoftwareSerial.h&gt; is not part of the ESP32 Arduino core; it compiles only if the third-party EspSoftwareSerial library is installed, and GPIO16/17 are the hardware UART2 pins anyway. <span class="fix"><strong>Fix:</strong> Use HardwareSerial: Serial2.begin(9600, SERIAL_8N1, 16, 17) and feed Serial2 to gps.encode().</span></li><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 59</span> TinyGPSPlus location.isValid() stays true after the first fix even if the fix is later lost, so stale coordinates are shown as current. <span class="fix"><strong>Fix:</strong> Also require gps.location.age() &lt; 2000 (or 5000) ms.</span></li><li class="iss iss-style"><span class="sev">style</span> <span class="ln">line 42</span> randomSeed(analogRead(0)) is unused. <span class="fix"><strong>Fix:</strong> Remove it.</span></li></ul></details><p class="src"><a href="https://github.com/SolutionsAsService/Homestead/blob/main/ESP/Collars/GPS-1/GPS-1.ino">ESP/Collars/GPS-1/GPS-1.ino</a></p></li><li class="sk" id="weather-clock-oled-2"><div class="sk-head"><h3>Weather clock with icon</h3><span class="badge badge-bad">Has defects</span><span class="tag">Wi-Fi</span></div><p class="purpose">Shows NTP time, date, temperature in C and F, description, humidity, wind and a small weather icon on a 128x32 OLED.</p><ul class="chips" aria-label="Hardware"><li>ESP32</li><li>SSD1306 128x32 OLED (I2C 0x3C)</li></ul><p class="libs"><strong>Libraries:</strong> WiFi, HTTPClient, ArduinoJson, Adafruit_GFX, Adafruit_SSD1306, time.h</p><p class="pins"><strong>Pins:</strong> SDA 21, SCL 22</p><details class="issues"><summary>5 review findings</summary><ul><li class="iss iss-bug"><span class="sev">bug</span> <span class="ln">line 171</span> <span class="fixed">Fixed in this change</span> retryWeatherFetch() loops only while lastWeather == 0, but fetchWeather() sets lastWeather = millis() on every attempt. After the first fetch the 10-minute call at L79 never calls fetchWeather() again, so weather freezes at its startup values (and failed first fetches are never retried). <span class="fix"><strong>Fix:</strong> Call fetchWeather() directly from loop() and have it return success/failure; keep lastWeather unchanged on failure and retry sooner.</span></li><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 114</span> Time sync: after 3 failures the loop makes a 4th getLocalTime() call, and if that succeeds retries==3 still returns false (L119). Failed syncs never set lastNTP, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass (L78) and freezes the display. <span class="fix"><strong>Fix:</strong> Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call.</span></li><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 141</span> Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network. <span class="fix"><strong>Fix:</strong> Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).</span></li><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 18</span> POSIX TZ &quot;MST7MDT&quot; has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November. <span class="fix"><strong>Fix:</strong> Use &quot;MST7MDT,M3.2.0,M11.1.0&quot;.</span></li><li class="iss iss-style"><span class="sev">style</span> <span class="ln">line 149</span> DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings). <span class="fix"><strong>Fix:</strong> Use JsonDocument doc; (v7) and keep the existing error check.</span></li></ul></details><p class="src"><a href="https://github.com/SolutionsAsService/Homestead/blob/main/ESP/Collars/weather-clock-OLED-2/weather-clock-OLED-2.ino">ESP/Collars/weather-clock-OLED-2/weather-clock-OLED-2.ino</a></p></li></ul>
+  <nav class="other" aria-label="Other groups"><h2>Other groups</h2><ul><li><a href="g-joystick-matrix.html">Joystick and matrix</a></li><li><a href="g-basics.html">Basics: LEDs, OLED, buttons</a></li><li><a href="g-clocks.html">Clocks</a></li><li><a href="g-weather.html">Weather</a></li><li><a href="g-wifi.html">Wi-Fi</a></li><li><a href="g-servers.html">Servers</a></li><li><a href="g-mesh.html">Mesh and I2C</a></li><li><a href="g-rfid.html">RFID</a></li><li><a href="g-email.html">Email</a></li><li><a href="g-blockchain.html">Blockchain</a></li><li><a href="g-edge-functions.html">Edge functions</a></li></ul></nav>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p class="stamp"><strong>Hobby sketches.</strong> Written for ESP32 and Arduino boards and reviewed by reading: not every sketch has been compiled or run on hardware. Build at your own risk and read a sketch before you power it.</p>
+    <p class="fine"><a href="https://github.com/SolutionsAsService/Homestead">Source on GitHub</a> · MIT licence · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
+  </div>
+</footer>
+</body>
+</html>

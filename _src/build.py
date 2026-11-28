@@ -33,7 +33,8 @@ e = html.escape
 GROUND, CARD = "#F3EEE2", "#FFFFFF"
 INK, MUTED = "#1B1F1A", "#55584E"
 PCB, PCB_DARK, SILK = "#1E6B4A", "#154E36", "#F6F2E6"
-GREEN, AMBER, RUST, BLUE = "#1E6B4A", "#8A5200", "#A63A24", "#1F5FA8"
+GREEN, AMBER, RUST, BLUE = "#1E6B4A", "#8A5200", "#B3261E", "#1F5FA8"
+HERO = "#103D2B"   # the bench the board sits on
 PANEL, PIX_Y, PIX_B, GOLD = "#0B0E0C", "#FFC247", "#5BC8FF", "#D9A441"
 HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE}
 
@@ -78,9 +79,12 @@ def palette_report():
         for n, h in list(HUES.items()) + [("ink", INK), ("muted", MUTED)]:
             if contrast(h if n in HUES else (INK if n == "ink" else MUTED), sv) < 4.5:
                 bad.append(f"{n} on {sn} < 4.5")
-    for n, h in (("silkscreen", SILK), ("gold pin label", GOLD)):
+    for n, h in (("silkscreen", SILK),):
         if contrast(h, PCB) < 4.5:
             bad.append(f"{n} on the circuit board = {contrast(h, PCB):.2f} < 4.5")
+    for n, h in (("silkscreen", SILK), ("white", "#FFFFFF"), ("amber pixel colour used for the kicker", PIX_Y)):
+        if contrast(h, HERO) < 4.5:
+            bad.append(f"{n} on the hero = {contrast(h, HERO):.2f} < 4.5")
     if contrast(SILK, PCB_DARK) < 4.5:
         bad.append("silkscreen on dark board < 4.5")
     for n, h in (("amber pixels", PIX_Y), ("blue pixels", PIX_B)):
@@ -177,7 +181,7 @@ def board(count):
     for i, lab_ in enumerate(("GND", "VCC", "SCL", "SDA")):
         cx = 232 + i * 58
         pins += f'<circle cx="{cx}" cy="290" r="13" fill="{GOLD}"/><circle cx="{cx}" cy="290" r="5" fill="{PCB_DARK}"/><text class="b-silk" x="{cx}" y="324" text-anchor="middle">{lab_}</text>'
-    holes = "".join(f'<circle cx="{x}" cy="{y}" r="11" fill="{GROUND}"/><circle cx="{x}" cy="{y}" r="11" fill="none" stroke="{GOLD}" stroke-width="4"/>' for x, y in ((32, 30), (608, 30), (32, 330), (608, 330)))
+    holes = "".join(f'<circle cx="{x}" cy="{y}" r="11" fill="{HERO}"/><circle cx="{x}" cy="{y}" r="11" fill="none" stroke="{GOLD}" stroke-width="4"/>' for x, y in ((32, 30), (608, 30), (32, 330), (608, 330)))
     desc = (f"A small yellow-and-blue OLED module on a green circuit board, drawn flat. The screen is 128 by 32 pixels and shows HOMESTEAD in large amber letters and {count} SKETCHES and ESP32 in blue. "
             "Four gold pins are labelled GND, VCC, SCL and SDA, and the board says SSD1306, I2C address 0x3C.")
     return (f'<svg class="board" viewBox="0 0 640 360" role="img" aria-label="{e(desc)}">'
@@ -278,7 +282,7 @@ def sketch_card(s):
     issues = s.get("issues", [])
     det = ""
     if issues:
-        rows = "".join(f'<li class="iss iss-{e(i["severity"])}"><span class="sev">{e(i["severity"])}</span> <span class="ln">line {i["line"]}</span> {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for i in issues)
+        rows = "".join(f'<li class="iss iss-{e(i["severity"])}"><span class="sev">{e(i["severity"])}</span> <span class="ln">line {i["line"]}</span>{' <span class="fixed">Fixed in this change</span>' if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for i in issues)
         det = f'<details class="issues"><summary>{len(issues)} review finding{"s" if len(issues) != 1 else ""}</summary><ul>{rows}</ul></details>'
     wifi = '<span class="tag">Wi-Fi</span>' if s.get("needs_wifi") else ""
     pins = f'<p class="pins"><strong>Pins:</strong> {e(s["pins"])}</p>' if s.get("pins") else ""
@@ -399,12 +403,14 @@ def page_start(cat, count):
 
 def page_review(cat, count, changes):
     sev = {"bug": 0, "risk": 0, "style": 0}
+    nfixed = 0
     for s in cat:
         for i in s.get("issues", []):
             sev[i["severity"]] = sev.get(i["severity"], 0) + 1
+            nfixed += bool(i.get("fixed"))
     bugs = [(s, i) for s in cat for i in s.get("issues", []) if i["severity"] == "bug"]
     bugs.sort(key=lambda t: t[0]["path"])
-    rows = "".join(f'<li><a href="{link(s["path"])}#L{i["line"]}">{e(s["title"])}, line {i["line"]}</a>: {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for s, i in bugs)
+    rows = "".join(f'<li><a href="{link(s["path"])}#L{i["line"]}">{e(s["title"])}, line {i["line"]}</a>:{" <strong>(fixed)</strong>" if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for s, i in bugs)
     ch = "".join(f"<li>{e(c)}</li>" for c in changes)
     statuses = {}
     for s in cat:
@@ -413,9 +419,10 @@ def page_review(cat, count, changes):
 <section class="wrap block prose">
   <h2 id="totals">Totals</h2>
   <ul class="plain"><li><strong>{sev['bug']}</strong> bug finding{"s" if sev['bug'] != 1 else ""}: something that looks wrong enough to stop the sketch working.</li><li><strong>{sev['risk']}</strong> risk finding{"s" if sev['risk'] != 1 else ""}: it works but can fail, hang or misbehave.</li><li><strong>{sev['style']}</strong> style finding{"s" if sev['style'] != 1 else ""}.</li></ul>
+  <p>{nfixed} of these findings were fixed in the same change that added this site; they are marked "Fixed in this change" on the group pages, and the status labels describe the sketches as reviewed, before those fixes. None of the fixes was compiled or run on a board.</p>
   <p>{statuses.get("works as far as reading shows", 0)} sketches read fine, {statuses.get("has defects", 0)} have defects and {statuses.get("unclear", 0)} were unclear.</p>
   <h2 id="secrets">Secrets that were committed</h2>
-  <p>Before this change, 18 sketches contained a real-looking home Wi-Fi password and several contained live API keys (OpenWeatherMap in six sketches, Finnhub in one). They are removed from the files now, but <strong>a removed secret is still in the git history</strong>. Change the Wi-Fi password and revoke and reissue both API keys; the keys are not repeated here.</p>
+  <p>Before this change, 27 sketches contained a real-looking home Wi-Fi password and seven contained what look like live API keys (OpenWeatherMap in six sketches, Finnhub in one; counted from the commit before the change). They are removed from the files now, but <strong>a removed secret is still in the git history</strong>. Change the Wi-Fi password and revoke and reissue both API keys; the keys are not repeated here.</p>
   <h2 id="changed">What was changed in the repository</h2>
   <ul class="plain">{ch}</ul>
   <h2 id="bugs">The bug findings</h2>

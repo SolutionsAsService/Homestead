@@ -150,13 +150,15 @@
     "line": 51,
     "severity": "bug",
     "what": "The raw string started at line 21 is never closed here: ')\" + result + R\"rawliteral(' is only a quote inside it (the terminator is ')rawliteral\"'), so the result is never inserted and that text is shown literally in the page.",
-    "fix": "Write: ... <p id=\"result\">)rawliteral\" + result + R\"rawliteral(</p> ..."
+    "fix": "Write: ... <p id=\"result\">)rawliteral\" + result + R\"rawliteral(</p> ...",
+    "fixed": true
    },
    {
     "line": 142,
     "severity": "bug",
     "what": "connectToWiFi() calls itself after every failed 30 s attempt: unbounded recursion that grows the stack and blocks the server for the whole retry.",
-    "fix": "Make it return bool and retry from loop() with a non-blocking timer."
+    "fix": "Make it return bool and retry from loop() with a non-blocking timer.",
+    "fixed": true
    },
    {
     "line": 60,
@@ -407,13 +409,15 @@
     "line": 541,
     "severity": "bug",
     "what": "Compile error: smtpConnected is assigned at lines 541, 657 and 801 but never declared.",
-    "fix": "Add 'bool smtpConnected = false;' with the globals, or remove the three uses."
+    "fix": "Add 'bool smtpConnected = false;' with the globals, or remove the three uses.",
+    "fixed": true
    },
    {
     "line": 97,
     "severity": "risk",
     "what": "Rate: one email every 30 s by default (2880/day) to the single RECIPIENT_EMAIL from secrets.h; interval is the EMAIL_INTERVAL_SECONDS macro edited in source. No cap on total count, and failures are retried at the same pace.",
-    "fix": "Add a maximum count/daily cap and exponential backoff; default to minutes."
+    "fix": "Add a maximum count/daily cap and exponential backoff; default to minutes.",
+    "fixed": true
    },
    {
     "line": 822,

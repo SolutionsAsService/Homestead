@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi: 2 Homestead sketches</title>
+<meta name="description" content="The two smallest network sketches: connect to a network, and check the connection over serial. 2 sketches with what each does, what it needs and the review findings.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#1E6B4A">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://homestead.shadw.app/g-wifi">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Homestead">
+<meta property="og:title" content="Wi-Fi: 2 Homestead sketches">
+<meta property="og:description" content="The two smallest network sketches: connect to a network, and check the connection over serial. 2 sketches with what each does, what it needs and the review findings.">
+<meta property="og:url" content="https://homestead.shadw.app/g-wifi">
+<meta property="og:image" content="https://homestead.shadw.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small OLED module on a green circuit board showing HOMESTEAD in amber pixels.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://homestead.shadw.app/#site", "url": "https://homestead.shadw.app/", "name": "Homestead", "inLanguage": "en"}, {"@type": "WebPage", "@id": "https://homestead.shadw.app/g-wifi#page", "url": "https://homestead.shadw.app/g-wifi", "name": "Wi-Fi: 2 Homestead sketches", "description": "The two smallest network sketches: connect to a network, and check the connection over serial. 2 sketches with what each does, what it needs and the review findings.", "isPartOf": {"@id": "https://homestead.shadw.app/#site"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://homestead.shadw.app/"}, {"@type": "ListItem", "position": 2, "name": "Wi-Fi", "item": "https://homestead.shadw.app/g-wifi"}]}]}</script>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="index.html" aria-label="Homestead, home"><span class="chip" aria-hidden="true"></span><span>Homestead</span></a>
+    <nav aria-label="Main"><ul class="nav"><li><a href="index.html">Home</a></li><li><a href="sketches.html" aria-current="page">Sketches</a></li><li><a href="sealers.html">Sealers</a></li><li><a href="start.html">Start</a></li><li><a href="review.html">Review</a></li></ul></nav>
+  </div>
+</header>
+<main id="main">
+<div class="band"><header class="page-head wrap"><p class="kicker">Group</p><h1>Wi-Fi</h1><p class="plain">The two smallest network sketches: connect to a network, and check the connection over serial.</p></header></div>
+<section class="wrap block">
+  <p class="count"><strong>2</strong> sketches · <strong>0</strong> bug findings from the review</p>
+  
+  <ul class="sks"><li class="sk" id="basic-wifi-connect"><div class="sk-head"><h3>Connect and Print RSSI</h3><span class="badge badge-ok">Reads fine</span><span class="tag">Wi-Fi</span></div><p class="purpose">Connects to WiFi in station mode, then prints the signal strength (RSSI) to Serial once per second.</p><ul class="chips" aria-label="Hardware"><li>ESP32 or ESP8266</li></ul><p class="libs"><strong>Libraries:</strong> WiFi</p><details class="issues"><summary>1 review finding</summary><ul><li class="iss iss-risk"><span class="sev">risk</span> <span class="ln">line 12</span> Connect loop has no timeout; with wrong credentials it dots forever and never reaches loop(). <span class="fix"><strong>Fix:</strong> Add an attempt/millis limit and report failure.</span></li></ul></details><p class="src"><a href="https://github.com/SolutionsAsService/Homestead/blob/main/ESP/WiFi/basic-WiFi-connect/basic-WiFi-connect.ino">ESP/WiFi/basic-WiFi-connect/basic-WiFi-connect.ino</a></p></li><li class="sk" id="wifi-check-serial"><div class="sk-head"><h3>WiFi Connect Diagnostic</h3><span class="badge badge-ok">Reads fine</span><span class="tag">Wi-Fi</span></div><p class="purpose">Tries to join WiFi for up to 15 seconds, printing the status code each attempt, then reports success with IP or failure.</p><ul class="chips" aria-label="Hardware"><li>ESP32</li></ul><p class="libs"><strong>Libraries:</strong> WiFi</p><p class="src"><a href="https://github.com/SolutionsAsService/Homestead/blob/main/ESP/WiFi/wifi-check-serial/wifi-check-serial.ino">ESP/WiFi/wifi-check-serial/wifi-check-serial.ino</a></p></li></ul>
+  <nav class="other" aria-label="Other groups"><h2>Other groups</h2><ul><li><a href="g-joystick-matrix.html">Joystick and matrix</a></li><li><a href="g-basics.html">Basics: LEDs, OLED, buttons</a></li><li><a href="g-clocks.html">Clocks</a></li><li><a href="g-weather.html">Weather</a></li><li><a href="g-servers.html">Servers</a></li><li><a href="g-mesh.html">Mesh and I2C</a></li><li><a href="g-rfid.html">RFID</a></li><li><a href="g-email.html">Email</a></li><li><a href="g-collars.html">Collars</a></li><li><a href="g-blockchain.html">Blockchain</a></li><li><a href="g-edge-functions.html">Edge functions</a></li></ul></nav>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p class="stamp"><strong>Hobby sketches.</strong> Written for ESP32 and Arduino boards and reviewed by reading: not every sketch has been compiled or run on hardware. Build at your own risk and read a sketch before you power it.</p>
+    <p class="fine"><a href="https://github.com/SolutionsAsService/Homestead">Source on GitHub</a> · MIT licence · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
+  </div>
+</footer>
+</body>
+</html>

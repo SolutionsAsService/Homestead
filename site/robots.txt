@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://homestead.shadw.app/sitemap.xml
