@@ -1,3 +1,11 @@
+// Police Siren LED Flasher
+// Flashes an LED in two bursts of three 100 ms flashes, with pauses between, forever.
+// Board: ESP32 dev board.
+// Wiring: LED on GPIO2 (onboard LED on many devkits; GPIO2 is a strapping pin, so on a
+//   board without one use an external LED + resistor and check the pin).
+// Libraries: none. Nothing to configure.
+// Limits: blocking delay() throughout.
+
 // ESP32 Police‑Siren‑Style Blink
 // Onboard LED (usually GPIO2) flashes in two bursts of 3 quick blinks
 

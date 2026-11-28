@@ -60,10 +60,15 @@ export function getData() {
     firewood: y('woodshop/firewood.yaml'),
     compost: y('soil/compost.yaml'),
     vegetables: y('garden/vegetables.yaml'),
-    chickens: y('coop/chickens.yaml')
+    chickens: y('coop/chickens.yaml'),
+    germination: y('garden/germination.yaml'),
+    seeds: y('garden/seed-storage.yaml'),
+    orchard: y('garden/orchard.yaml'),
+    safeTemps: y('kitchen/safe-temps.yaml'),
+    storage: y('kitchen/storage.yaml')
   };
   // js-yaml turns 2026-11-28 into a Date: keep it as the printed text
-  for (const k of ['firewood', 'compost', 'vegetables', 'chickens']) for (const s of data[k].sources) if (s.fetched instanceof Date) s.fetched = s.fetched.toISOString().slice(0, 10);
+  for (const k of ['firewood', 'compost', 'vegetables', 'chickens', 'germination', 'seeds', 'orchard', 'safeTemps', 'storage']) for (const s of data[k].sources) if (s.fetched instanceof Date) s.fetched = s.fetched.toISOString().slice(0, 10);
   cache = { groups, cat, data, totalOnDisk: disk.length };
   return cache;
 }

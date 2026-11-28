@@ -1,7 +1,18 @@
+/*
+  Weather monitor with top-left icons
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Taos weather from OpenWeatherMap (HTTPS, refreshed every 10 min): two small icons top left
+  (now, and the next-but-one 3-hour slot), temperature (F) and humidity, description,
+  the forecast temperature and description, and the high/low over the next 24 h.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY.
+  Limits: HTTPS uses setInsecure() (encrypted, server certificate not verified). No clock.
+*/
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -16,6 +27,7 @@ const char* owmApiKey = OWM_API_KEY;
 
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL;
+const int DESC_MAX = 12;   // description length: "3h:xxxF " + 12 chars fits 21 columns
 
 // —— OLED config —— //
 #define SCREEN_WIDTH 128
@@ -32,6 +44,7 @@ unsigned long lastWeather = 0;
 float currTempC, currTempF;
 int   currHumidity;
 String currDesc, currIcon;
+bool haveCurrent = false, haveForecast = false;   // false until the first successful fetch
 
 float nextTempC, nextTempF;
 String nextDesc, nextIcon;
@@ -90,59 +103,106 @@ void connectWiFi() {
 void fetchWeather() {
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFi();
-    if (WiFi.status() != WL_CONNECTED) return;
+    if (WiFi.status() != WL_CONNECTED) {
+      lastWeather = millis() - WEATHER_INTERVAL + 30000UL;   // no Wi-Fi: retry in 30 s
+      return;
+    }
   }
 
+  bool ok = true;
+  WiFiClientSecure client;
+  client.setInsecure();   // key is encrypted; server certificate not verified
   HTTPClient http;
+  http.setTimeout(8000);
 
   // Current weather
   {
-    String url = String("http://api.openweathermap.org/data/2.5/weather?q=")
+    String url = String("https://api.openweathermap.org/data/2.5/weather?q=")
                + city + "," + country
                + "&units=metric&appid=" + owmApiKey;
-    http.begin(url);
-    if (http.GET() == HTTP_CODE_OK) {
-      DynamicJsonDocument doc(1024);
-      if (!deserializeJson(doc, http.getString())) {
+    http.begin(client, url);
+    int code = http.GET();
+    if (code == HTTP_CODE_OK) {
+      DynamicJsonDocument doc(3072);
+      DeserializationError err = deserializeJson(doc, http.getString());
+      if (!err) {
         currTempC    = doc["main"]["temp"].as<float>();
         currTempF    = currTempC * 9.0 / 5.0 + 32.0;
         currHumidity = doc["main"]["humidity"].as<int>();
-        currDesc     = String((const char*)doc["weather"][0]["description"]).substring(0,16);
-        currIcon     = String((const char*)doc["weather"][0]["icon"]);
+        currDesc     = String(doc["weather"][0]["description"] | "").substring(0,DESC_MAX);
+        currIcon     = String(doc["weather"][0]["icon"] | "");
+        haveCurrent  = true;
+      } else {
+        Serial.printf("[JSON] weather: %s\n", err.c_str());
+        ok = false;
       }
+    } else {
+      Serial.printf("[HTTP] weather err %d\n", code);
+      ok = false;
     }
     http.end();
   }
 
-  // 3-hour forecast (first entry)
+  // Forecast: next 24 h (8 slots of 3 h). A JSON filter keeps only the fields used.
   {
-    String url = String("http://api.openweathermap.org/data/2.5/forecast?q=")
+    String url = String("https://api.openweathermap.org/data/2.5/forecast?q=")
                + city + "," + country
-               + "&units=metric&cnt=2&appid=" + owmApiKey;
-    http.begin(url);
-    if (http.GET() == HTTP_CODE_OK) {
-      DynamicJsonDocument doc(2048);
-      if (!deserializeJson(doc, http.getString())) {
-        JsonVariant e = doc["list"][1];
+               + "&units=metric&cnt=8&appid=" + owmApiKey;
+    http.begin(client, url);
+    int code = http.GET();
+    if (code == HTTP_CODE_OK) {
+      DynamicJsonDocument filter(512);
+      filter["list"][0]["main"]["temp"]     = true;
+      filter["list"][0]["main"]["temp_min"] = true;
+      filter["list"][0]["main"]["temp_max"] = true;
+      filter["list"][0]["weather"][0]["description"] = true;
+      filter["list"][0]["weather"][0]["icon"]        = true;
+      DynamicJsonDocument doc(4096);
+      DeserializationError err = deserializeJson(doc, http.getString(), DeserializationOption::Filter(filter));
+      JsonArray list = doc["list"].as<JsonArray>();
+      if (!err && list.size() > 1) {
+        JsonVariant e = list[1];   // the slot after the next one: about 3-6 h ahead
         nextTempC = e["main"]["temp"].as<float>();
         nextTempF = nextTempC * 9.0 / 5.0 + 32.0;
-        nextDesc  = String((const char*)e["weather"][0]["description"]).substring(0,16);
-        nextIcon  = String((const char*)e["weather"][0]["icon"]);
+        nextDesc  = String(e["weather"][0]["description"] | "").substring(0,DESC_MAX);
+        nextIcon  = String(e["weather"][0]["icon"] | "");
 
-        todayHighC = doc["list"][0]["main"]["temp_max"].as<float>();
-        todayLowC  = doc["list"][0]["main"]["temp_min"].as<float>();
+        // High/low over the next 24 h (not just one slot)
+        float hi = -1000.0, lo = 1000.0;
+        for (JsonVariant slot : list) {
+          float mx = slot["main"]["temp_max"].as<float>();
+          float mn = slot["main"]["temp_min"].as<float>();
+          if (mx > hi) hi = mx;
+          if (mn < lo) lo = mn;
+        }
+        todayHighC = hi;
+        todayLowC  = lo;
         todayHighF = todayHighC * 9.0 / 5.0 + 32.0;
         todayLowF  = todayLowC  * 9.0 / 5.0 + 32.0;
+        haveForecast = true;
+      } else {
+        Serial.printf("[JSON] forecast: %s\n", err ? err.c_str() : "empty list");
+        ok = false;
       }
+    } else {
+      Serial.printf("[HTTP] forecast err %d\n", code);
+      ok = false;
     }
     http.end();
   }
 
-  lastWeather = millis();
+  // On failure retry in 30 s instead of waiting a full interval
+  lastWeather = ok ? millis() : millis() - WEATHER_INTERVAL + 30000UL;
 }
 
 void drawDisplay() {
   display.clearDisplay();
+  if (!haveCurrent || !haveForecast) {   // show a status instead of zeros
+    display.setCursor(0, 0);
+    display.print(WiFi.status() == WL_CONNECTED ? "Loading weather..." : "No Wi-Fi...");
+    display.display();
+    return;
+  }
 
   // Top row: icons side by side
   drawWeatherIcon(currIcon, 0, 0);
@@ -153,7 +213,7 @@ void drawDisplay() {
   display.printf("Now:%3.0fF H:%2d%%", currTempF, currHumidity);
 
   // Line 2: current description
-  display.setCursor(0, 8);
+  display.setCursor(28, 8);   // right of the icons, which reach down to y=11
   display.print(currDesc);
 
   // Line 3: forecast temp and description

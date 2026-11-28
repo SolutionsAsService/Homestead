@@ -1,4 +1,15 @@
+// RSSI-server: small hand-written HTTP server on port 80. GET / serves a status page that polls GET /status
+// ({"ip":..,"rssi":..}) every 2 s; other paths get 404. The OLED shows status, IP and RSSI.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x).
+// Hardware: SSD1306 128x32 OLED (optional: the server runs without it).
+// Wiring:   OLED SDA -> GPIO21, SCL -> GPIO22 (I2C address 0x3C).
+// Libraries (Library Manager): "Adafruit GFX Library", "Adafruit SSD1306". WiFi and Wire ship with the ESP32 core.
+// Configure: copy secrets.example.h to secrets.h and set WIFI_SSID and WIFI_PASSWORD.
+// Limits:   one client at a time; the request line is read for at most 300 ms and 95 characters. Wi-Fi retry every 10 s.
+//           No authentication: trusted network only.
+
 #include <WiFi.h>
+#include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include "secrets.h"   // copy secrets.example.h to secrets.h and fill it in (not committed)
@@ -52,23 +63,27 @@ const char* htmlPage = R"rawliteral(
 </html>
 )rawliteral";
 
+bool displayOk = false;   // false if the OLED did not answer; the server does not need it
+
 void setup() {
   Serial.begin(115200);
 
   // Init OLED
   Wire.begin(21, 22);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {  // SSD1306_SWITCHCAPVCC, address 0x3C
-    Serial.println("OLED init failed");
-    while (true) delay(1000);
+  displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);  // SSD1306_SWITCHCAPVCC, address 0x3C
+  if (!displayOk) {
+    Serial.println("OLED init failed; continuing without display");
   }
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
+  if (displayOk) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
 
-  // Connect to Wi‑Fi
-  display.setCursor(0,0);
-  display.println("Connecting to Wi-Fi...");
-  display.display();
+    // Connect to Wi‑Fi
+    display.setCursor(0,0);
+    display.println("Connecting to Wi-Fi...");
+    display.display();
+  }
 
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid, password);
@@ -80,18 +95,22 @@ void setup() {
   }
 
   if (WiFi.status() != WL_CONNECTED) {
-    display.clearDisplay();
-    display.setCursor(0,0);
-    display.println("WiFi Failed!");
-    display.display();
+    if (displayOk) {
+      display.clearDisplay();
+      display.setCursor(0,0);
+      display.println("WiFi Failed!");
+      display.display();
+    }
     // Let loop() handle reconnects
   } else {
-    display.clearDisplay();
-    display.setCursor(0,0);
-    display.println("WiFi Connected");
-    display.print("IP: ");
-    display.println(WiFi.localIP());
-    display.display();
+    if (displayOk) {
+      display.clearDisplay();
+      display.setCursor(0,0);
+      display.println("WiFi Connected");
+      display.print("IP: ");
+      display.println(WiFi.localIP());
+      display.display();
+    }
   }
 
   server.begin();
@@ -99,15 +118,16 @@ void setup() {
 }
 
 void loop() {
-  // Reconnect Wi‑Fi if dropped
-  if (WiFi.status() != WL_CONNECTED) {
+  // Reconnect Wi‑Fi if dropped: one attempt every 10 s, never blocking the loop
+  static unsigned long lastReconnect = 0;
+  if (WiFi.status() != WL_CONNECTED && millis() - lastReconnect > 10000) {
+    lastReconnect = millis();
     WiFi.reconnect();
-    delay(1000);
   }
 
   // Update OLED every second
   static unsigned long lastOled = 0;
-  if (millis() - lastOled > 1000) {
+  if (displayOk && millis() - lastOled > 1000) {
     lastOled = millis();
     display.clearDisplay();
     display.setCursor(0,0);
@@ -127,11 +147,25 @@ void loop() {
   // Handle HTTP clients
   WiFiClient client = server.available();
   if (client) {
-    String req = client.readStringUntil('\r');
+    // Read only the request line, capped at 95 chars and 300 ms, so an idle or hostile
+    // client cannot stall the loop or grow a String.
+    char line[96];
+    size_t n = 0;
+    unsigned long t0 = millis();
+    while (client.connected() && millis() - t0 < 300 && n < sizeof(line) - 1) {
+      if (client.available()) {
+        char c = (char)client.read();
+        if (c == '\r' || c == '\n') break;
+        line[n++] = c;
+      } else {
+        delay(1);
+      }
+    }
+    line[n] = '\0';
     client.flush();
 
     // Serve JSON status
-    if (req.indexOf("GET /status") >= 0) {
+    if (strncmp(line, "GET /status ", 12) == 0 || strncmp(line, "GET /status?", 12) == 0) {
       client.println("HTTP/1.1 200 OK");
       client.println("Content-Type: application/json");
       client.println("Connection: close");
@@ -139,12 +173,18 @@ void loop() {
       client.printf("{\"ip\":\"%s\",\"rssi\":%d}", WiFi.localIP().toString().c_str(), WiFi.RSSI());
     }
     // Serve main page
-    else {
+    else if (strncmp(line, "GET / ", 6) == 0 || strncmp(line, "GET /?", 6) == 0) {
       client.println("HTTP/1.1 200 OK");
       client.println("Content-Type: text/html");
       client.println("Connection: close");
       client.println();
       client.print(htmlPage);
+    }
+    // Anything else (favicon, other paths, other methods)
+    else {
+      client.println("HTTP/1.1 404 Not Found");
+      client.println("Connection: close");
+      client.println();
     }
     delay(1);
     client.stop();

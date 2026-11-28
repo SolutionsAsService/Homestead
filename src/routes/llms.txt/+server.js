@@ -15,6 +15,7 @@ export function GET() {
     `- [Garden](${DOMAIN}garden): vegetable spacing, depth and days to harvest.`,
     `- [Soil](${DOMAIN}soil): compost carbon-to-nitrogen ratios from two sources.`,
     `- [Coop](${DOMAIN}coop): backyard chicken housing figures from two sources.`,
+    `- [Kitchen](${DOMAIN}kitchen): safe cooking temperatures and refrigerator and freezer storage times.`,
     `- [Start](${DOMAIN}start) and [Review](${DOMAIN}review): how to use the sketches and what the read-through found.`
   ];
   return new Response(lines.join('\n') + '\n', { headers: { 'content-type': 'text/plain' } });

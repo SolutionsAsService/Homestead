@@ -67,8 +67,40 @@ for it in cp:
 chk("soil: every dot and bar sits at its ratio on the log axis", ok, True)
 chk("soil: the goal line is at 30:1", abs(23.86 - pos(30)) < .01, True)
 vg = yaml.safe_load((D / "garden/vegetables.yaml").read_text())["items"]
-chk("garden: rows", len(re.findall(r'<tr><th scope="row">', raw("garden.html"))) - len(vg), len(vg))   # the table plus the quotes table
-chk("garden: every crop's days to harvest is on the page", all(html.escape(str(i["days_to_harvest"])) in raw("garden.html") for i in vg), True)
+garden = raw("garden.html")
+vt = re.search(r'<table class="all" id="t">(.*?)</table>', garden, re.S).group(1)
+chk("garden: spacing rows", len(re.findall(r'<tr><th scope="row">', vt)), len(vg))
+chk("garden: every crop's days to harvest is on the page", all(html.escape(str(i["days_to_harvest"])) in vt for i in vg), True)
+gm = yaml.safe_load((D / "garden/germination.yaml").read_text())["items"]
+rowsg = re.findall(r'<li class="cn"><span class="b-name">(.*?)</span><span class="c-track" aria-hidden="true"><span class="g-all" style="left:([\d.]+)%;width:([\d.]+)%"></span><span class="g-opt" style="left:([\d.]+)%;width:([\d.]+)%"></span><span class="c-dot" style="left:([\d.]+)%"></span></span><span class="b-val">(\d+)', garden)
+chk("garden: germination rows", len(rowsg), len(gm))
+ax = lambda v: (v - 30) / 80 * 100
+okg = True
+byg = {html.unescape(r[0]): r for r in rowsg}
+for i in gm:
+    r = byg[i["name"]]
+    lo, hi = [float(x) for x in re.findall(r"\d+", i["optimum_range_f"])]
+    if not (abs(float(r[1]) - ax(i["min_f"])) < .06 and abs(float(r[1]) + float(r[2]) - ax(i["max_f"])) < .12 and abs(float(r[3]) - ax(lo)) < .06 and abs(float(r[3]) + float(r[4]) - ax(hi)) < .12 and abs(float(r[5]) - ax(i["optimum_f"])) < .06 and int(r[6]) == i["optimum_f"]):
+        okg = False; print("  germination geometry wrong for", i["name"])
+chk("garden: every germination bar, optimum bar and dot sits at its temperature on the 30 to 110 F axis", okg, True)
+sd = yaml.safe_load((D / "garden/seed-storage.yaml").read_text())["items"]
+sb = re.findall(r'<li class="bar"><span class="b-name">(.*?)</span><span class="b-track"><span class="b-fill" style="width:([\d.]+)%"></span></span><span class="b-val">(\d+) y</span>', garden)
+chk("garden: seed-life bars", len(sb), len(sd))
+my = max(i["longevity_years"] for i in sd)
+bs = {html.unescape(n): (float(w), int(y)) for n, w, y in sb}
+chk("garden: seed-life bars are value / max from zero", all(abs(bs[i["name"]][0] - i["longevity_years"] / my * 100) < .1 and bs[i["name"]][1] == i["longevity_years"] for i in sd), True)
+od = yaml.safe_load((D / "garden/orchard.yaml").read_text())["items"]
+chk("garden: orchard rows", len(re.findall(r'<tr><th scope="row">([^<]*)</th><td>[^<]*<span class="hv"', garden)), len(od))
+chk("garden: every orchard figure is on the page", all(html.escape(i["space_per_tree_ft"]) in garden and html.escape(i["years_to_bearing"]) in garden for i in od), True)
+kt = yaml.safe_load((D / "kitchen/safe-temps.yaml").read_text())["items"]
+kitchen = raw("kitchen.html")
+kt_tbl = html.unescape(kitchen.split('id="temps"')[1].split("<details")[0])
+chk("kitchen: safe-temperature rows", len(re.findall(r'<tr><th scope="row">', kt_tbl)), len(kt))
+chk("kitchen: every temperature is on the page", all(i["internal_temperature"] in kt_tbl for i in kt), True)
+ks = yaml.safe_load((D / "kitchen/storage.yaml").read_text())["items"]
+ks_tbl = html.unescape(kitchen.split('id="storage"')[1].split("<details")[0])
+chk("kitchen: storage rows", len(re.findall(r'<tr><th scope="row">', ks_tbl)), len(ks))
+chk("kitchen: every refrigerator and freezer time is on the page", all(i["refrigerator_40f"] in ks_tbl and i["freezer_0f"] in ks_tbl for i in ks), True)
 ck = yaml.safe_load((D / "coop/chickens.yaml").read_text())["items"]
 chk("coop: rows", len(re.findall(r'<tr><th scope="row">', raw("coop.html"))) - len(ck), len(ck))
 # every data row has a quote, and where the fetched pages are cached the quote occurs in them
@@ -76,7 +108,7 @@ cache = ROOT / "tools" / ".cache"
 chk("every data row has a source and a quote", all(i.get("source") and i.get("quote") for i in fw + cp + vg + ck), True)
 # the cabinet: each drawer label count equals the data
 cab = raw("index.html")
-want = {"code": n, "wood": len(ys) + len(fw), "garden": len(vg), "soil": len(cp), "coop": len(ck)}
+want = {"code": n, "wood": len(ys) + len(fw), "garden": len(vg) + len(gm) + len(sd) + len(od), "soil": len(cp), "coop": len(ck), "kitchen": len(kt) + len(ks)}
 for k, v in want.items():
     chk(f"cabinet: {k} drawer count in the label", re.search(rf'aria-label="{k.capitalize()}: (\d+) ', cab).group(1), v)
 # review totals

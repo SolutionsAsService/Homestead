@@ -9,7 +9,7 @@
 </script>
 
 <Meta name="sketches" title="All {data.count} Homestead sketches in one table" description="A table of every Homestead sketch: group, add-on parts, whether it needs Wi-Fi, its review status and how many findings." crumb="Sketches" />
-<Band kicker="Sketches" h1="All {data.count} sketches" plain="{data.count} of the repository's {data.totalOnDisk} sketches in one table (one email sketch is left out on purpose; see Start). Status is a by-reading review of the code as it was before the fixes: nothing was compiled or run. Open a group for what each one does, its pins and the review findings." />
+<Band kicker="Sketches" h1="All {data.count} sketches" plain="{data.count} of the repository's {data.totalOnDisk} sketches in one table (one email sketch is left out on purpose; see Start). Status is the result of two read-throughs, one before and one after the improvements: nothing was compiled or run. Open a group for what each one does, its pins and the review findings." />
 <section class="wrap block">
   <div class="filter">
     <label for="q">Filter</label> <input id="q" type="search" placeholder="weather, OLED, RFID, email..." autocomplete="off" bind:value={q} />

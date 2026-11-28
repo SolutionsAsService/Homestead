@@ -16,34 +16,57 @@
    "MFRC522",
    "Fonts/FreeSans9pt7b"
   ],
-  "pins": "I2C SDA21/SCL22 (defaults), SPI SCK18/MISO19/MOSI23 (defaults), SS 5, RST 2",
+  "pins": "I2C SDA21/SCL22, SPI SCK18/MISO19/MOSI23, SS 5, RST 4",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 54,
+    "line": 104,
     "severity": "bug",
     "what": "Every card is treated as authorised: the UID is read but never compared to anything (it is only printed at lines 58-63), so any tag, including an unknown one, shows 'Access Granted'. Even with a comparison, a MIFARE UID is not a secret and can be cloned with writable tags, so UID alone is not authentication.",
-    "fix": "Compare uid.uidByte against an allow-list and show 'Denied' otherwise; for real access control use authenticated sectors or a challenge-response card (e.g. DESFire/NTAG with signature). Rename the display text if it is only a demo."
+    "fix": "Compare uid.uidByte against an allow-list and show 'Denied' otherwise; for real access control use authenticated sectors or a challenge-response card (e.g. DESFire/NTAG with signature). Rename the display text if it is only a demo.",
+    "fixed": true,
+    "note": "Added an empty ALLOWED_UIDS allow-list compared with memcmp; unknown cards show Access Denied, header warns a UID is not a secret and can be cloned."
    },
    {
-    "line": 23,
+    "line": 90,
     "severity": "risk",
     "what": "while(!Serial) hangs forever on USB-CDC boards (S2/S3/C3) when no serial monitor is open; harmless on classic ESP32 UART.",
-    "fix": "Remove it or time-limit it: while(!Serial && millis()<2000);"
+    "fix": "Remove it or time-limit it: while(!Serial && millis()<2000);",
+    "fixed": true,
+    "note": "Wait for Serial is now limited to 2 s."
    },
    {
-    "line": 15,
+    "line": 31,
     "severity": "risk",
     "what": "RC522 RST is on GPIO2, a strapping pin; a reader holding it can interfere with flashing/boot on some boards (readme also specifies GPIO2).",
-    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md."
+    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md.",
+    "fixed": true,
+    "note": "RST moved to GPIO4 and rfid/README.md updated."
    },
    {
-    "line": 69,
+    "line": 104,
     "severity": "risk",
     "what": "delay(3000) blocks the loop so no card is read for 3 s.",
-    "fix": "Use a millis() timestamp to clear the message."
+    "fix": "Use a millis() timestamp to clear the message.",
+    "fixed": true,
+    "note": "Result message cleared with a millis() timer instead of delay(3000)."
+   },
+   {
+    "line": 37,
+    "severity": "style",
+    "what": "Allow-list matches the UID only; the sketch still has no real authentication and an unlisted-but-cloned UID of an allowed card will be granted.",
+    "fix": "Use authenticated sectors or a challenge-response card for anything that matters."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Allow-list ALLOWED_UIDS (empty by default, denies every card) with Granted/Denied display",
+   "Header warns UID is not a secret and can be cloned",
+   "RST GPIO2 -> GPIO4",
+   "millis() timer replaces delay(3000)",
+   "Serial wait limited to 2 s; OLED failure loop yields",
+   "Header comment block"
   ]
  },
  {
@@ -62,28 +85,41 @@
    "Adafruit_SSD1306",
    "MFRC522"
   ],
-  "pins": "I2C SDA21/SCL22 (defaults), SPI SCK18/MISO19/MOSI23 (defaults), SS 5, RST 2, A0 for random seed",
+  "pins": "I2C SDA21/SCL22, SPI SCK18/MISO19/MOSI23, SS 5, RST 4, A0 random seed",
   "needs_wifi": false,
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 56,
+    "line": 70,
     "severity": "style",
     "what": "Card identity is ignored: the name is random and not tied to the tag's UID, so the same card gets a different name each tap; no PICC_HaltA/StopCrypto1 is issued after reading.",
-    "fix": "If a per-card name is wanted, seed random from the UID bytes; add mfrc522.PICC_HaltA() after reading."
+    "fix": "If a per-card name is wanted, seed random from the UID bytes; add mfrc522.PICC_HaltA() after reading.",
+    "fixed": true,
+    "note": "Added PICC_HaltA/PCD_StopCrypto1 after reading; name remains random by design."
    },
    {
     "line": 64,
     "severity": "risk",
     "what": "delay(3000) blocks reading for 3 s.",
-    "fix": "Use millis()-based timing."
+    "fix": "Use millis()-based timing.",
+    "fixed": true,
+    "note": "Name cleared with a millis() timer instead of delay(3000)."
    },
    {
-    "line": 15,
+    "line": 26,
     "severity": "risk",
     "what": "RC522 RST is on GPIO2, a strapping pin; a reader holding it can interfere with flashing/boot on some boards (readme also specifies GPIO2).",
-    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md."
+    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md.",
+    "fixed": true,
+    "note": "RST moved to GPIO4 and rfid/README.md updated."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "RST GPIO2 -> GPIO4",
+   "millis() timer replaces delay(3000)",
+   "PICC_HaltA + StopCrypto1 after a read",
+   "Header comment block"
   ]
  },
  {
@@ -102,7 +138,7 @@
    "Adafruit_SSD1306",
    "MFRC522"
   ],
-  "pins": "I2C SDA21/SCL22 (defaults), SPI SCK18/MISO19/MOSI23 (defaults), SS 5, RST 2, A0 for random seed",
+  "pins": "I2C SDA21/SCL22, SPI SCK18/MISO19/MOSI23, SS 5, RST 4, A0 random seed",
   "needs_wifi": false,
   "status": "works as far as reading shows",
   "issues": [
@@ -113,17 +149,28 @@
     "fix": "Seed random from the UID if a stable name per card is intended."
    },
    {
-    "line": 98,
+    "line": 112,
     "severity": "risk",
     "what": "delay(5000) blocks reading for 5 s.",
-    "fix": "Use millis()-based timing."
+    "fix": "Use millis()-based timing.",
+    "fixed": true,
+    "note": "Name cleared with a millis() timer instead of delay(5000)."
    },
    {
-    "line": 15,
+    "line": 27,
     "severity": "risk",
     "what": "RC522 RST is on GPIO2, a strapping pin; a reader holding it can interfere with flashing/boot on some boards (readme also specifies GPIO2).",
-    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md."
+    "fix": "Move RST to a non-strapping GPIO such as 4 or 16 and update readme.md.",
+    "fixed": true,
+    "note": "RST moved to GPIO4 and rfid/README.md updated."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "RST GPIO2 -> GPIO4",
+   "millis() timer replaces delay(5000)",
+   "UID bytes printed with leading zeros",
+   "Header comment block"
   ]
  },
  {
@@ -143,40 +190,71 @@
    "Adafruit_SSD1306",
    "MFRC522"
   ],
-  "pins": "I2C SDA21/SCL22, SPI SCK18/MISO19/MOSI23, SS 5, RST 2, LEDs R13 G14 B15, A0 seed",
+  "pins": "I2C SDA21/SCL22, SPI SCK18/MISO19/MOSI23, SS 5, RST 4, LEDs R25 G26 B27, A0 seed",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 25,
+    "line": 40,
     "severity": "risk",
     "what": "Attributions cannot be checked from the file: no source, date or citation is given for any of the six quotes. Line 33 ('big enough lie ... frequently enough') is widely attributed to Goebbels rather than Hitler and is commonly cited without a primary source; line 32 is a translation of a Mein Kampf passage; the Trump lines 26-28 are given without date or venue. Presenting unsourced quotes as a guessing game risks misattribution.",
-    "fix": "Add a source and date per quote in a comment and drop any that cannot be sourced; prefer a verified primary text."
+    "fix": "Add a source and date per quote in a comment and drop any that cannot be sourced; prefer a verified primary text.",
+    "fixed": false,
+    "note": "Partly: removed the disputed Goebbels-attributed line and flagged the rest as unverified in a comment; sources for the remaining five quotes are still missing."
    },
    {
-    "line": 20,
+    "line": 34,
     "severity": "bug",
     "what": "LED pins (13/14/15) do not match ESP/RFID/readme.md, which wires red/green/blue to GPIO12/13/14. GPIO15 and GPIO12 are strapping pins.",
-    "fix": "Pick one set (e.g. 25/26/27) and make sketch and readme agree."
+    "fix": "Pick one set (e.g. 25/26/27) and make sketch and readme agree.",
+    "fixed": true,
+    "note": "LEDs moved to GPIO25/26/27 and rfid/README.md updated to match."
    },
    {
-    "line": 27,
+    "line": 153,
     "severity": "bug",
     "what": "Text overflow: the 128x32 OLED holds 4 lines of 21 chars (~84 chars). The Trump quote at line 27 (~98 chars) and Hitler quote at line 32 (~93 chars) are clipped; the scrolling used in the OLED quote sketches is not applied.",
-    "fix": "Shorten, use scrolling, or split across pages."
+    "fix": "Shorten, use scrolling, or split across pages.",
+    "fixed": true,
+    "note": "Quotes are split into 84-character pages shown 3 s each, so none is clipped."
    },
    {
-    "line": 107,
+    "line": 170,
     "severity": "risk",
     "what": "analogWrite() exists on ESP32 only in arduino-esp32 core 3.x; on core 2.x this does not compile. Values are only 0/255, so PWM is not needed.",
-    "fix": "Use digitalWrite(pin, HIGH/LOW) or ledcWrite."
+    "fix": "Use digitalWrite(pin, HIGH/LOW) or ledcWrite.",
+    "fixed": true,
+    "note": "analogWrite replaced with digitalWrite (values were only 0/255)."
    },
    {
-    "line": 74,
+    "line": 104,
     "severity": "risk",
     "what": "The card UID is never read: the outcome is random and the tag is just a trigger, so there is no real 'ID' logic. delay(5000) then delay(2000) block the loop for 7 s; no PICC_HaltA is issued.",
-    "fix": "Document that the tag is only a button; use millis() timing."
+    "fix": "Document that the tag is only a button; use millis() timing.",
+    "fixed": true,
+    "note": "Replaced delay(5000)/delay(2000) with a millis() state machine, added PICC_HaltA, and documented that the tag is only a button."
+   },
+   {
+    "line": 44,
+    "severity": "risk",
+    "what": "The remaining quotes (and the quote-guessing premise) have no checked source, date or venue.",
+    "fix": "Add a source and date per quote or remove the ones that cannot be sourced."
+   },
+   {
+    "line": 110,
+    "severity": "style",
+    "what": "Pages break at a fixed 84 characters, which can split a word across pages.",
+    "fix": "Break at the last space before the limit."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "LED pins 13/14/15 -> 25/26/27, RST 2 -> 4, README updated",
+   "millis() state machine replaces 7 s of blocking delay",
+   "Paged quote display (84 chars/page)",
+   "digitalWrite instead of analogWrite",
+   "Removed disputed Goebbels-attributed quote, flagged others unverified",
+   "Header comment block"
   ]
  }
 ]

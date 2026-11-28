@@ -1,3 +1,10 @@
+// I2C-basic-master: every 5 s writes "Hello World! N" to the I2C slave at 0x55, then reads 16 bytes back and logs them.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x). Use I2C-basic-slave on the second board.
+// Wiring:   master SDA GPIO21 <-> slave SDA GPIO21, SCL GPIO22 <-> SCL GPIO22, GND <-> GND; pull-ups to 3.3 V on SDA/SCL
+//           (about 4.7 kOhm) if your boards have none.
+// Libraries: none to install (Wire ships with the core). Serial monitor at 115200 baud.
+// Limits:   uses Wire.printf and log_print_buf (ESP32 core only); the slave address is fixed at 0x55.
+
 /*********
   Rui Santos & Sara Santos - Random Nerd Tutorials
   Complete project details at https://RandomNerdTutorials.com/esp32-i2c-master-slave-arduino/

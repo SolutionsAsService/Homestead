@@ -12,7 +12,11 @@
   "pins": "I2C default SDA 21, SCL 22",
   "needs_wifi": false,
   "status": "works as far as reading shows",
-  "issues": []
+  "issues": [],
+  "improved": true,
+  "changes": [
+   "Header comment block"
+  ]
  },
  {
   "path": "sketches/mesh/I2C-basic-slave/I2C-basic-slave.ino",
@@ -27,7 +31,11 @@
   "pins": "I2C default SDA 21, SCL 22",
   "needs_wifi": false,
   "status": "works as far as reading shows",
-  "issues": []
+  "issues": [],
+  "improved": true,
+  "changes": [
+   "Header comment block"
+  ]
  },
  {
   "path": "sketches/mesh/I2C-master-OLED/I2C-master-OLED.ino",
@@ -44,20 +52,31 @@
   ],
   "pins": "I2C default SDA 21, SCL 22",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
     "line": 48,
     "severity": "bug",
     "what": "The scan also finds the OLED itself at 0x3C, so Count includes the display and over-reports peer nodes by one.",
-    "fix": "Skip OLED_ADDR in the scan loop."
+    "fix": "Skip OLED_ADDR in the scan loop.",
+    "fixed": true,
+    "note": "Already skipped OLED_ADDR in the scan (verified); now uses the OLED_ADDR macro."
    },
    {
-    "line": 61,
+    "line": 70,
     "severity": "bug",
     "what": "The address list wraps at 21 characters and only about 4 lines fit on 32 px, so with more than ~3 devices the list runs off the screen.",
-    "fix": "Limit the displayed list or use size-1 compact format; show only the count beyond N."
+    "fix": "Limit the displayed list or use size-1 compact format; show only the count beyond N.",
+    "fixed": true,
+    "note": "Display keeps up to 12 addresses as two-digit hex over two lines and prints \"+N\" for the rest; Serial lists all."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "scan skips the OLED address",
+   "address list limited to 12 on the 4-line display, \"+N\" beyond",
+   "OLED optional",
+   "Header comment block"
   ]
  },
  {
@@ -78,38 +97,63 @@
   ],
   "pins": "I2C SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 68,
+    "line": 80,
     "severity": "risk",
     "what": "client.connect() to an absent peer blocks for the stack's connect timeout (about 3 s, not set here); with two peers down updateDisplay() stalls the loop for ~6 s each cycle, so the server on port 5000 and the display freeze.",
-    "fix": "Use client.connect(ip, 5000, 500) with a short timeout and/or poll peers one per tick."
+    "fix": "Use client.connect(ip, 5000, 500) with a short timeout and/or poll peers one per tick.",
+    "fixed": true,
+    "note": "client.connect now uses a 300 ms timeout."
    },
    {
-    "line": 114,
+    "line": 135,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout.",
-    "fix": "Add a millis() deadline and a failure path."
+    "fix": "Add a millis() deadline and a failure path.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    },
    {
-    "line": 90,
+    "line": 104,
     "severity": "bug",
     "what": "The OLED prints 'RFID ready' but the sketch has no RFID code.",
-    "fix": "Remove or replace with real status text."
+    "fix": "Remove or replace with real status text.",
+    "fixed": true,
+    "note": "Replaced \"RFID ready\" with \"Peers: x/y\"."
    },
    {
-    "line": 111,
+    "line": 130,
     "severity": "risk",
     "what": "Hard-coded static IP/gateway/subnet for 192.168.1.x; WiFi.config() result unchecked, so the node is silently unreachable on another subnet.",
-    "fix": "Check the return value; take addresses from secrets.h."
+    "fix": "Check the return value; take addresses from secrets.h.",
+    "note": "Partly addressed: WiFi.mode(WIFI_STA) is set first and the WiFi.config result is checked and logged; the addresses stay in the sketch (documented in the header) because secrets.h macros must not change."
    },
    {
-    "line": 146,
+    "line": 172,
     "severity": "risk",
     "what": "readStringUntil('\\n') on an accepted client blocks up to 1 s and the String is unbounded.",
-    "fix": "Skip reading, or setTimeout and cap the length."
+    "fix": "Skip reading, or setTimeout and cap the length.",
+    "fixed": true,
+    "note": "Accepted clients are closed immediately without reading, so a silent client cannot block."
+   },
+   {
+    "line": 172,
+    "severity": "style",
+    "what": "Peer count is a plain TCP connect test; any host answering on 5000 counts as a node.",
+    "fix": "Exchange an identifying line if peers must be verified."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "300 ms connect timeout for peers",
+   "no blocking read on accepted clients",
+   "removed \"RFID ready\" text, shows peer count",
+   "WiFi.mode(STA) before WiFi.config, config result checked",
+   "10 s Wi-Fi reconnect timer in loop",
+   "OLED optional",
+   "Header comment block"
   ]
  },
  {
@@ -126,20 +170,29 @@
   ],
   "pins": "",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 41,
+    "line": 52,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials or a missing network hang setup() forever.",
-    "fix": "Add a millis() deadline and a failure path."
+    "fix": "Add a millis() deadline and a failure path.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    },
    {
-    "line": 24,
+    "line": 47,
     "severity": "risk",
     "what": "Static IP, gateway and subnet are hard-coded for 192.168.1.x and WiFi.config()'s result is not checked; on another subnet the node silently stays unreachable.",
-    "fix": "Check WiFi.config() return, move the addresses into secrets.h, or use DHCP plus mDNS."
+    "fix": "Check WiFi.config() return, move the addresses into secrets.h, or use DHCP plus mDNS.",
+    "note": "Partly addressed: WiFi.mode(WIFI_STA) is set first and the WiFi.config result is checked and logged; the addresses stay in the sketch (documented in the header) because secrets.h macros must not change."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "WiFi.mode(STA) before WiFi.config, config result checked",
+   "10 s Wi-Fi reconnect timer in loop",
+   "Header comment block"
   ]
  }
 ]

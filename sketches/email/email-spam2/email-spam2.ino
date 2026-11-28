@@ -1,35 +1,17 @@
 /*
-  ESP32 OLED Email Test Bot
-  -------------------------
-
-  Uses:
-    - ESP32
-    - SSD1306 128x64 OLED
-    - WiFi
-    - ESP-Mail-Client
-
-  OLED wiring:
-
-      SSD1306       ESP32
-      --------------------
-      VCC     ->     3.3V
-      GND     ->     GND
-      SDA     ->     GPIO 21
-      SCL     ->     GPIO 22
-
-  OLED I2C address:
-      0x3C
-
-  IMPORTANT:
-    Use an App Password for Gmail rather than your normal
-    Gmail account password.
-
-  The send interval is controlled by:
-
-      #define EMAIL_INTERVAL_SECONDS 300
-
-  Change that number to whatever interval you want for
-  your personal testing.
+  ESP32 OLED Email Test Bot (email-spam2)
+  Sends a plain-text test email through Gmail SMTP (port 465) to RECIPIENT_EMAIL
+  every EMAIL_INTERVAL_SECONDS (300 = 5 min) and shows status/countdown on an OLED.
+  Board: ESP32. Hardware: SSD1306 128x64 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306,
+    "ESP Mail Client" by Mobizt. WiFi and Wire come with the core.
+  Configure: copy secrets.example.h to secrets.h and set WIFI_SSID, WIFI_PASSWORD,
+    AUTHOR_EMAIL, AUTHOR_PASSWORD (a Gmail App Password, not the account password),
+    RECIPIENT_EMAIL.
+  Limits: at most MAX_EMAILS_PER_BOOT (20) send attempts per boot, then it stops
+    until reset. After a failed send the wait doubles (up to 1 hour) and returns
+    to the normal interval after a success. Sending blocks the loop for a few
+    seconds. Do not set the interval low: mail providers block fast senders.
 */
 
 #include <Arduino.h>
@@ -101,6 +83,15 @@ Adafruit_SSD1306 display(
 const unsigned long EMAIL_INTERVAL =
   (unsigned long)EMAIL_INTERVAL_SECONDS * 1000UL;
 
+// Hard cap on send attempts (successful or not) per boot
+#define MAX_EMAILS_PER_BOOT 20
+
+// Exponential back-off after a failed send: the wait doubles, up to this ceiling
+const unsigned long MAX_BACKOFF_MS = 3600000UL;   // 1 hour
+
+// Do not retry the blocking WiFi connect more often than this while offline
+const unsigned long WIFI_RETRY_INTERVAL = 30000UL;
+
 
 // WiFi timeout
 const unsigned long WIFI_TIMEOUT = 15000;
@@ -122,6 +113,10 @@ SMTPSession smtp;
 // ============================================================
 
 unsigned long lastEmailTime = 0;
+unsigned long currentInterval = EMAIL_INTERVAL;   // grows after failures
+unsigned long emailAttempts = 0;                  // counts toward MAX_EMAILS_PER_BOOT
+unsigned long lastWifiTry = 0;
+bool capReported = false;
 unsigned long lastOLEDUpdate = 0;
 
 bool smtpConnected = false;   // set when an SMTP session opens, cleared when it closes
@@ -140,7 +135,7 @@ void smtpCallback(SMTP_Status status);
 
 bool connectToWiFi();
 
-void sendEmail();
+bool sendEmail();
 
 void updateOLED();
 
@@ -275,19 +270,26 @@ void updateOLED()
 
   unsigned long remaining = 0;
 
-  if (elapsed < EMAIL_INTERVAL)
+  if (elapsed < currentInterval)
   {
     remaining =
-      (EMAIL_INTERVAL - elapsed) / 1000;
+      (currentInterval - elapsed) / 1000;
   }
 
   display.setCursor(0, 55);
 
   display.print("NEXT: ");
 
-  display.print(remaining);
+  if (emailAttempts >= MAX_EMAILS_PER_BOOT)
+  {
+    display.print("CAP");   // send cap reached, reset to continue
+  }
+  else
+  {
+    display.print(remaining);
 
-  display.print("s");
+    display.print("s");
+  }
 
 
   // ----------------------------------------------------------
@@ -376,7 +378,7 @@ bool connectToWiFi()
 // SEND EMAIL
 // ============================================================
 
-void sendEmail()
+bool sendEmail()
 {
   if (WiFi.status() != WL_CONNECTED)
   {
@@ -386,7 +388,7 @@ void sendEmail()
 
     currentStatus = "NO WIFI";
 
-    return;
+    return false;
   }
 
 
@@ -466,8 +468,8 @@ void sendEmail()
     "Send interval: "
     + String(EMAIL_INTERVAL_SECONDS)
     + " seconds\n\n"
-    "Messages sent this session: "
-    + String(emailsSent + 1);
+    "Send attempt this boot: "
+    + String(emailAttempts + 1);
 
 
   message.text.content =
@@ -535,7 +537,7 @@ void sendEmail()
 
     updateOLED();
 
-    return;
+    return false;
   }
 
 
@@ -609,9 +611,13 @@ void sendEmail()
 
     emailsFailed++;
 
+    smtp.closeSession();   // do not leave a half-open session behind
+
+    smtpConnected = false;
+
     updateOLED();
 
-    return;
+    return false;
   }
 
 
@@ -656,6 +662,8 @@ void sendEmail()
   smtp.closeSession();
 
   smtpConnected = false;
+
+  return true;
 }
 
 
@@ -797,8 +805,12 @@ void loop()
   // WIFI RECONNECT
   // ----------------------------------------------------------
 
-  if (WiFi.status() != WL_CONNECTED)
+  if (WiFi.status() != WL_CONNECTED &&
+      (lastWifiTry == 0 ||
+       millis() - lastWifiTry >= WIFI_RETRY_INTERVAL))
   {
+    lastWifiTry = millis();
+
     smtpConnected = false;
 
     currentStatus =
@@ -820,18 +832,45 @@ void loop()
     millis();
 
 
-  if (
+  if (emailAttempts >= MAX_EMAILS_PER_BOOT)
+  {
+    // Hard cap reached: no more mail until the board is reset
+    if (!capReported)
+    {
+      capReported = true;
+
+      currentStatus = "CAP REACHED";
+
+      Serial.println(
+        "MAX_EMAILS_PER_BOOT reached; no more email until reset."
+      );
+    }
+  }
+  else if (
     currentMillis - lastEmailTime
-    >= EMAIL_INTERVAL
+    >= currentInterval
   )
   {
     if (WiFi.status() == WL_CONNECTED)
     {
-      sendEmail();
+      emailAttempts++;
+
+      if (sendEmail())
+      {
+        currentInterval = EMAIL_INTERVAL;
+      }
+      else
+      {
+        // Exponential back-off: double the wait, up to MAX_BACKOFF_MS
+        currentInterval =
+          (currentInterval > MAX_BACKOFF_MS / 2)
+            ? MAX_BACKOFF_MS
+            : currentInterval * 2;
+      }
     }
 
     lastEmailTime =
-      currentMillis;
+      millis();
   }
 
 

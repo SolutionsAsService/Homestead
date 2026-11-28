@@ -1,3 +1,12 @@
+// Morse Code LED Blinker
+// Blinks "I LOVE YOU JAIME ALWAYS AND FOREVER" in Morse on an LED, 1 unit = 500 ms,
+// with standard gaps (1 unit in a letter, 3 between letters, 7 between words), forever.
+// Board: ESP32 dev board.
+// Wiring: LED on GPIO2 (onboard LED on many devkits; GPIO2 is a strapping pin, so on a
+//   board without one use an external LED + resistor and check the pin).
+// Libraries: none. Nothing to configure.
+// Limits: only A-Z and 0-9 are encoded; blocking delay() throughout.
+
 // ESP32 Morse‑Code Blink Sketch
 // Message: "I LOVE YOU JAIME ALWAYS AND FOREVER"
 

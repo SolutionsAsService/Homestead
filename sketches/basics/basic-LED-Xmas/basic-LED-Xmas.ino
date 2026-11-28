@@ -1,3 +1,10 @@
+// Red Green Christmas Blink
+// Cycles a red and a green LED through: red on, green on, both on, both off; 500 ms each.
+// Board: ESP32 dev board.
+// Wiring: red LED on GPIO25 and green LED on GPIO26, each through a 220-330 ohm resistor
+//   to GND (see README.md in this folder).
+// Libraries: none. Nothing to configure. Limits: blocking delay().
+
 // Define LED pins
 const int redLedPin = 25;  // GPIO pin for the red LED
 const int greenLedPin = 26; // GPIO pin for the green LED

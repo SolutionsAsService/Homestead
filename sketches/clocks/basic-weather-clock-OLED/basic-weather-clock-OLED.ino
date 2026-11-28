@@ -1,7 +1,18 @@
+/*
+  Basic weather clock OLED
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Bordered display: time (24 h) and date from NTP (US Mountain Time with DST), Taos
+  temperature in C and F, humidity and a short description from OpenWeatherMap
+  (metric, every 10 min, HTTPS). Re-syncs NTP every 30 min and reconnects Wi-Fi if it drops.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY.
+  Limits: HTTPS uses setInsecure() (encrypted, server certificate not verified).
+*/
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <Adafruit_GFX.h>
@@ -15,7 +26,7 @@ const char* city       = "Taos";
 const char* country    = "US";
 const char* owmApiKey  = OWM_API_KEY;
 const char* ntpServer  = "pool.ntp.org";
-const char* timezone   = "MST7MDT";  // POSIX TZ for MST/MDT
+const char* timezone   = "MST7MDT,M3.2.0,M11.1.0";  // POSIX TZ for MST/MDT with US DST rule
 
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL;  // 10 min
@@ -129,12 +140,15 @@ void fetchWeather() {
     return;
   }
 
-  String url = String("http://api.openweathermap.org/data/2.5/weather?q=")
+  String url = String("https://api.openweathermap.org/data/2.5/weather?q=")
              + city + "," + country
              + "&units=metric&appid=" + owmApiKey;
 
+  WiFiClientSecure client;
+  client.setInsecure();   // key is encrypted; server certificate not verified
   HTTPClient http;
-  http.begin(url);
+  http.setTimeout(8000);
+  http.begin(client, url);
   int code = http.GET();
   if (code == HTTP_CODE_OK) {
     String body = http.getString();
@@ -145,8 +159,8 @@ void fetchWeather() {
       tempF       = tempC * 9.0/5.0 + 32.0;
       humidity    = doc["main"]["humidity"].as<int>();
       weatherDesc = doc["weather"][0]["description"].as<const char*>();
-      if (weatherDesc.length() > 16)
-        weatherDesc = weatherDesc.substring(0,16);
+      if (weatherDesc.length() > 13)   // "H:xx% " + 13 chars fits the bordered 21-column line
+        weatherDesc = weatherDesc.substring(0,13);
       Serial.println("Weather OK");
     } else {
       Serial.print("JSON error: "); Serial.println(err.c_str());

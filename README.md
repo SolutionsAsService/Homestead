@@ -4,11 +4,12 @@ Small tools and sourced numbers for running a homestead: code for the workshop's
 
 | Drawer | What is in it | Where |
 |---|---|---|
-| Code | 55 ESP32 and Arduino sketches (54 listed on the site), one folder each, reviewed by reading | `sketches/<group>/<name>/<name>.ino` |
-| Wood | 18 firewood species by heat value (SDSU Extension) and 6 natural finishes compared (the repository owner's own sheet, unsourced) | `data/woodshop/` |
-| Garden | 45 vegetables: row and plant spacing, seed depth, days to harvest (University of Missouri Extension) | `data/garden/` |
+| Code | 55 ESP32 and Arduino sketches (54 listed on the site), each improved in a second pass and read twice, none compiled | `sketches/<group>/<name>/<name>.ino` |
+| Wood | 18 firewood species by heat value (SDSU Extension) and 6 natural finishes (the repository owner's own sheet, unsourced) | `data/woodshop/` |
+| Garden | 45 vegetables (Missouri Extension), 26 germination soil temperatures (Alabama Extension), 38 seed storage lives (Colorado State Extension), 17 fruit and nut trees (Oregon State Extension) | `data/garden/` |
 | Soil | 26 compost materials and their C:N ratios from two sources that differ (Cornell, University of Illinois Extension) | `data/soil/` |
 | Coop | 17 backyard chicken housing figures from two sources that differ (University of Maryland, Oregon State) | `data/coop/` |
+| Kitchen | 15 safe cooking temperatures (Cornell Cooperative Extension) and 49 refrigerator and freezer storage times (University of Minnesota Extension) | `data/kitchen/` |
 
 ## Layout
 
@@ -17,13 +18,13 @@ sketches/<group>/<name>/<name>.ino   the Arduino/ESP32 sketches, one folder each
 data/<topic>/*.yaml                  sourced reference tables (a verbatim quote per figure)
 review/                              groups.json and findings/<group>.json: the read-through of every sketch
 src/ static/ site/                   the SvelteKit front end; site/ is its committed output
-tools/                               audit, figure checks, dataset fetcher, secrets setup, social-card script
+tools/                               audit, figure checks, sketch lint, dataset fetcher, secrets setup, social-card script
 docs/                                design log, carry-forward notes, panel reports and screenshots
 ```
 
 ## Data
 
-Each YAML file lists its sources and gives every figure a verbatim quote from the page it came from. `python3 tools/fetch_datasets.py` rebuilds the four extension datasets by fetching those pages and fails if a quoted line or name is not on the page (needs `pdftotext` for the Illinois PDF). The numbers apply to the region of their source. They are reference figures, not advice.
+Each YAML file lists its sources and gives every figure a verbatim quote from the page it came from. `python3 tools/fetch_datasets.py` rebuilds the nine extension datasets by fetching those pages and fails if a quoted line or name is not on the page (needs `pdftotext` for the Illinois PDF). The numbers apply to the region of their source. They are reference figures, not advice.
 
 ## Code
 

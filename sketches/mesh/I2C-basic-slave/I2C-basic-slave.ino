@@ -1,3 +1,10 @@
+// I2C-basic-slave: I2C slave at address 0x55. Prints received bytes to Serial and answers each request with
+// "<packet count> Packets.". Pair with I2C-basic-master.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x).
+// Wiring:   SDA GPIO21, SCL GPIO22 shared with the master, common GND, pull-ups to 3.3 V if needed.
+// Libraries: none to install (Wire ships with the core). Serial monitor at 115200 baud.
+// Limits:   change I2C_DEV_ADDR for each extra slave on the same bus.
+
 /*********
   Slave code for ESP32 I2C communication.
   

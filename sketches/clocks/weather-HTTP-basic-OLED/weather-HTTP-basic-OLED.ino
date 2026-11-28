@@ -1,5 +1,16 @@
+/*
+  Basic HTTP weather OLED
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, default pins (SDA GPIO21, SCL GPIO22).
+  Fetches Taos weather from OpenWeatherMap (metric, HTTPS) every 10 minutes and shows
+  temperature (C), humidity and a description. Shows "API Error Occurred" if a call fails
+  (retry after 30 s). Restarts the board if Wi-Fi does not connect within 20 s.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY.
+  Limits: HTTPS uses setInsecure() (encrypted, server certificate not verified).
+*/
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>           // For JSON parsing
 #include <Adafruit_SSD1306.h>      // For OLED display
 #include <Adafruit_GFX.h>          // For graphics routines
@@ -20,7 +31,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
 // Timing for weather updates (milliseconds)
 unsigned long lastTime = 0;
-unsigned long timerDelay = 10000; // Update every 10 seconds
+unsigned long timerDelay = 10UL * 60UL * 1000UL; // Update every 10 minutes (weather changes slowly)
 
 void setup() {
   Serial.begin(115200);
@@ -34,6 +45,7 @@ void setup() {
   display.display();
 
   WiFiConnect();
+  lastTime = millis() - timerDelay;   // first fetch right away
 }
 
 void loop() {
@@ -44,8 +56,8 @@ void loop() {
 
   // Update weather every timerDelay milliseconds.
   if ((millis() - lastTime) > timerDelay) {
-    UpdateWeatherDisplay();
-    lastTime = millis();
+    bool ok = UpdateWeatherDisplay();
+    lastTime = ok ? millis() : millis() - timerDelay + 30000UL;   // on failure retry in 30 s
   }
 }
 
@@ -112,18 +124,20 @@ void WiFiConnect() {
 }
 
 String httpGETRequest(const char* /*unused*/) {
-  WiFiClient client;
+  WiFiClientSecure client;
+  client.setInsecure();   // key is encrypted; server certificate not verified
   HTTPClient http;
+  http.setTimeout(8000);
 
   // Build the full URL for the OpenWeatherMap API request.
-  String URL = "http://api.openweathermap.org/data/2.5/weather";
+  String URL = "https://api.openweathermap.org/data/2.5/weather";
   URL += "?q=" + city + "," + countryCode;
   URL += "&units=metric";
   URL += "&APPID=" + openWeatherMapApiKey;
   
   http.begin(client, URL);
   int httpResponseCode = http.GET();
-  String payload = "{}";
+  String payload = "";   // empty means failure
   
   if (httpResponseCode == HTTP_CODE_OK) {   // a 401, 404 or 429 body is not weather data
     Serial.print("HTTP Response code: ");
@@ -141,10 +155,10 @@ String httpGETRequest(const char* /*unused*/) {
   return payload;
 }
 
-void UpdateWeatherDisplay() {
+bool UpdateWeatherDisplay() {
   // Retrieve weather data from the API.
-  String serverURL = "http://api.openweathermap.org/data/2.5/weather";
-  String response = httpGETRequest(serverURL.c_str());
+  String response = httpGETRequest("");
+  if (response.length() == 0) return false;   // keep the "API Error Occurred" screen
 
   // Allocate a JSON document; adjust capacity as needed.
   DynamicJsonDocument doc(2048);
@@ -163,7 +177,7 @@ void UpdateWeatherDisplay() {
     // Retrieve weather data from JSON.
     float temp = doc["main"]["temp"];
     int humidity = doc["main"]["humidity"];
-    const char* weatherDesc = doc["weather"][0]["description"];
+    const char* weatherDesc = doc["weather"][0]["description"] | "";
 
     // Line 1: Temperature.
     display.setCursor(0, 8);
@@ -180,10 +194,11 @@ void UpdateWeatherDisplay() {
     // Line 3: Conditions (may be truncated if too long).
     display.setCursor(0, 24);
     display.print("C: ");
-    display.println(weatherDesc);
+    display.println(String(weatherDesc).substring(0, 18));   // 21 columns minus "C: "
 
     display.display();
-  } else {
-    Serial.println("Error parsing JSON. Please check the response.");
+    return true;
   }
+  Serial.println("Error parsing JSON. Please check the response.");
+  return false;
 }

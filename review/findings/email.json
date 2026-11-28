@@ -10,7 +10,7 @@
    "WiFi",
    "ESP_Mail_Client"
   ],
-  "pins": "",
+  "pins": "none",
   "needs_wifi": true,
   "status": "works as far as reading shows",
   "issues": [
@@ -21,10 +21,12 @@
     "fix": "Accept for a test; add an RTC/NVS sent flag if the board may reboot repeatedly."
    },
    {
-    "line": 38,
+    "line": 51,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout.",
-    "fix": "Add a millis() deadline, then give up or restart."
+    "fix": "Add a millis() deadline, then give up or restart.",
+    "fixed": true,
+    "note": "Wi-Fi wait is limited to 20 s and the board restarts on failure (verified in the file)."
    },
    {
     "line": 79,
@@ -32,6 +34,10 @@
     "what": "gmt_offset = 3 is a hard-coded time zone that only matters for log timestamps.",
     "fix": "Set it to the local offset."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block (only change; it already sends a single email and has a Wi-Fi timeout)"
   ]
  },
  {
@@ -45,34 +51,58 @@
    "WiFi",
    "ESP_Mail_Client"
   ],
-  "pins": "",
+  "pins": "none",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 28,
+    "line": 39,
     "severity": "risk",
     "what": "Rate: one email every 30 s (120/hour, 2880/day) to the single RECIPIENT_EMAIL from secrets.h, with no maximum count and no backoff; failures retry at the same pace. Interval is a const edited in source; Gmail will throttle or lock the account.",
-    "fix": "Add a send cap, back off on failure and raise the interval to minutes."
+    "fix": "Add a send cap, back off on failure and raise the interval to minutes.",
+    "fixed": true,
+    "note": "Interval is 5 minutes, MAX_EMAILS_PER_BOOT 20 caps attempts per boot, and failed sends double the wait up to 1 hour."
    },
    {
-    "line": 136,
+    "line": 171,
     "severity": "bug",
     "what": "The comment says 'if connected' but sendEmail() is called even when WiFi is down after a failed reconnect.",
-    "fix": "Add WiFi.status()==WL_CONNECTED to the condition."
+    "fix": "Add WiFi.status()==WL_CONNECTED to the condition.",
+    "fixed": true,
+    "note": "Send is only attempted when WiFi.status()==WL_CONNECTED."
    },
    {
-    "line": 131,
+    "line": 149,
     "severity": "risk",
     "what": "connectToWiFi() blocks up to 15 s in loop() each pass while offline, delaying timers and callbacks.",
-    "fix": "Retry on a timer instead."
+    "fix": "Retry on a timer instead.",
+    "fixed": true,
+    "note": "Reconnect attempts now happen at most every 30 s."
    },
    {
-    "line": 114,
+    "line": 134,
     "severity": "style",
     "what": "Infinite loop after the initial WiFi failure instead of retrying or restarting.",
-    "fix": "Call ESP.restart() after a delay."
+    "fix": "Call ESP.restart() after a delay.",
+    "fixed": true,
+    "note": "After a failed first connect the board restarts after 5 s."
+   },
+   {
+    "line": 82,
+    "severity": "style",
+    "what": "gmt_offset = 3 is a hard-coded time zone that only affects log timestamps.",
+    "fix": "Set it to the local offset."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "MAX_EMAILS_PER_BOOT 20 cap",
+   "Exponential back-off after a failed send (up to 1 h)",
+   "Wi-Fi reconnect throttled to every 30 s",
+   "Restart instead of infinite loop on initial Wi-Fi failure",
+   "sendEmail() returns success; closes session on send failure",
+   "Body text no longer says 30 sec",
+   "Header comment block"
   ]
  },
  {
@@ -92,34 +122,50 @@
   ],
   "pins": "I2C SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 541,
+    "line": 119,
     "severity": "bug",
     "what": "Compile error: smtpConnected is assigned at lines 541, 657 and 801 but never declared.",
     "fix": "Add 'bool smtpConnected = false;' with the globals, or remove the three uses.",
-    "fixed": true
+    "fixed": true,
+    "note": "smtpConnected is declared with the globals (verified present)."
    },
    {
-    "line": 97,
+    "line": 87,
     "severity": "risk",
     "what": "Rate: one email every 30 s by default (2880/day) to the single RECIPIENT_EMAIL from secrets.h; interval is the EMAIL_INTERVAL_SECONDS macro edited in source. No cap on total count, and failures are retried at the same pace.",
     "fix": "Add a maximum count/daily cap and exponential backoff; default to minutes.",
-    "fixed": true
+    "fixed": true,
+    "note": "Interval is 300 s, MAX_EMAILS_PER_BOOT 20 caps attempts per boot, and failures double the wait up to 1 hour."
    },
    {
-    "line": 822,
+    "line": 826,
     "severity": "risk",
     "what": "lastEmailTime is reset after a send attempt even if WiFi was down, and sendEmail() blocks the loop (SMTP + 15 s WiFi wait), freezing the OLED countdown.",
-    "fix": "Keep it as is for rate limiting but show 'SENDING' and avoid blocking, or accept."
+    "fix": "Keep it as is for rate limiting but show 'SENDING' and avoid blocking, or accept.",
+    "fixed": false,
+    "note": "Partly: reconnect no longer blocks every pass, but sendEmail() still blocks the loop for a few seconds and the OLED countdown freezes meanwhile."
    },
    {
-    "line": 461,
+    "line": 466,
     "severity": "style",
     "what": "Body reports emailsSent+1 as 'Messages sent this session' before the send succeeds.",
-    "fix": "Label it 'attempt'."
+    "fix": "Label it 'attempt'.",
+    "fixed": true,
+    "note": "Body now says \"Send attempt this boot\"."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "MAX_EMAILS_PER_BOOT 20 cap (OLED shows CAP)",
+   "Exponential back-off after a failed send (up to 1 h)",
+   "sendEmail() returns bool; closes the session on a send error",
+   "Wi-Fi reconnect throttled to every 30 s",
+   "Countdown uses the current (backed-off) interval",
+   "Body wording \"Send attempt this boot\"",
+   "Shorter header comment"
   ]
  }
 ]

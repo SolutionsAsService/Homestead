@@ -19,11 +19,19 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 51,
+    "line": 60,
     "severity": "risk",
     "what": "If the OLED is missing or not at 0x3C the sketch hangs forever in for(;;) before WiFi or the server start, although the web server does not need the display.",
-    "fix": "Log the failure, set a displayOk flag and continue; guard display calls with it."
+    "fix": "Log the failure, set a displayOk flag and continue; guard display calls with it.",
+    "fixed": true,
+    "note": "OLED made optional with a displayOk flag; all display calls are guarded and setup() continues without it."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "OLED optional (displayOk) instead of halting forever",
+   "Header comment block",
+   "Re-set cursor before status text after clearDisplay"
   ]
  },
  {
@@ -43,38 +51,57 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 103,
+    "line": 135,
     "severity": "bug",
     "what": "String(float) prints 2 decimals and float has ~7 digits, so small results are wrong on screen: 1 / 1000 returns 0.00.",
-    "fix": "Use double and String(value, 6), or snprintf with %.6g, for equation and result."
+    "fix": "Use double and String(value, 6), or snprintf with %.6g, for equation and result.",
+    "fixed": true,
+    "note": "Result and operands are doubles formatted with snprintf %.10g, so 1/1000 gives 0.001."
    },
    {
-    "line": 81,
+    "line": 91,
     "severity": "risk",
     "what": "toFloat() returns 0 for non-numeric input, so 'abc + 1' answers 1 with status 200.",
-    "fix": "Parse with strtod and check the end pointer; return 400 on invalid numbers."
+    "fix": "Parse with strtod and check the end pointer; return 400 on invalid numbers.",
+    "fixed": true,
+    "note": "parseNumber() uses strtod and checks the end pointer; non-numeric input returns 400."
    },
    {
-    "line": 104,
+    "line": 127,
     "severity": "risk",
     "what": "Overflow or NaN (e.g. 3e38 * 10) is printed as inf/nan unquoted, which is invalid JSON and breaks response.json() in the page.",
-    "fix": "Check isfinite(result) and return 400 with an error body."
+    "fix": "Check isfinite(result) and return 400 with an error body.",
+    "fixed": true,
+    "note": "isfinite(result) is checked and overflow returns 400 with an error body; page JS shows data.error."
    },
    {
-    "line": 126,
+    "line": 162,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials leave the board hanging in setup() forever.",
-    "fix": "Add a millis() deadline (e.g. 20 s), then show failure and restart or retry."
+    "fix": "Add a millis() deadline (e.g. 20 s), then show failure and restart or retry.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    },
    {
-    "line": 115,
+    "line": 147,
     "severity": "style",
     "what": "while(1) halts the whole sketch if the OLED is absent, though the server does not depend on it.",
-    "fix": "Continue without the display."
+    "fix": "Continue without the display.",
+    "fixed": true,
+    "note": "OLED made optional with a displayOk flag; all display calls are guarded and setup() continues without it."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "strtod number validation, 400 on bad input",
+   "double + %.10g output",
+   "isfinite check against invalid JSON",
+   "page JS shows server error text",
+   "OLED optional",
+   "Header comment block"
   ]
  },
  {
@@ -93,26 +120,47 @@
   ],
   "pins": "I2C SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 130,
+    "line": 150,
     "severity": "risk",
     "what": "readStringUntil('\\r') blocks up to the 1 s default timeout for any client that connects and sends nothing, and the String is unbounded until then; one idle connection stalls the OLED and all other clients.",
-    "fix": "client.setTimeout(200); read with a length cap or check client.available() first."
+    "fix": "client.setTimeout(200); read with a length cap or check client.available() first.",
+    "fixed": true,
+    "note": "Request line is read with a 300 ms / 95 character bound into a char buffer instead of readStringUntil."
    },
    {
-    "line": 103,
+    "line": 125,
     "severity": "risk",
     "what": "While WiFi is down the loop calls WiFi.reconnect() plus delay(1000) every pass, blocking the server and OLED and restarting the connect attempt each second.",
-    "fix": "Retry on a millis() timer (e.g. 10 s) and never delay in loop()."
+    "fix": "Retry on a millis() timer (e.g. 10 s) and never delay in loop().",
+    "fixed": true,
+    "note": "Reconnect now runs once per 10 s on a millis() timer and the delay(1000) is gone."
    },
    {
-    "line": 134,
+    "line": 176,
     "severity": "style",
     "what": "Every request that is not /status, including /favicon.ico, gets the full page with 200; there is no 404.",
-    "fix": "Match 'GET / ' exactly and send 404 otherwise."
+    "fix": "Match 'GET / ' exactly and send 404 otherwise.",
+    "fixed": true,
+    "note": "Only \"GET / \" and \"GET /status\" are served; everything else gets a 404."
+   },
+   {
+    "line": 150,
+    "severity": "style",
+    "what": "A client that connects and stays silent still holds the loop for up to 300 ms (one client at a time).",
+    "fix": "Move to WebServer or an async server if concurrent clients matter."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "bounded non-blocking request read",
+   "10 s Wi-Fi reconnect timer, no delay() in loop",
+   "404 for unknown paths",
+   "OLED optional",
+   "added #include <Wire.h>",
+   "Header comment block"
   ]
  },
  {
@@ -132,38 +180,57 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 31,
+    "line": 55,
     "severity": "bug",
     "what": "The theme toggle adds class 'dark' to body (lines 66, 69) but no CSS rule for body.dark exists in the stylesheet (lines 31-41), so the toggle changes nothing visible.",
-    "fix": "Add rules such as body.dark{background:#121212;color:#eee} form dark variants."
+    "fix": "Add rules such as body.dark{background:#121212;color:#eee} form dark variants.",
+    "fixed": true,
+    "note": "Added body.dark rules (page, form, inputs, result, switch) to the stylesheet."
    },
    {
-    "line": 125,
+    "line": 164,
     "severity": "bug",
     "what": "String(float) gives 2 decimals, so small results show as 0.00 (1 / 1000).",
-    "fix": "Use double and String(value, 6)."
+    "fix": "Use double and String(value, 6).",
+    "fixed": true,
+    "note": "Operands and result are doubles formatted with %.10g."
    },
    {
-    "line": 148,
+    "line": 191,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout and can hang setup() forever.",
-    "fix": "Add a millis() deadline and a failure path."
+    "fix": "Add a millis() deadline and a failure path.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    },
    {
-    "line": 103,
+    "line": 120,
     "severity": "risk",
     "what": "toFloat() maps non-numeric input to 0 and answers 200; inf/nan results at line 126 produce invalid JSON.",
-    "fix": "Validate with strtod and isfinite(); return 400."
+    "fix": "Validate with strtod and isfinite(); return 400.",
+    "fixed": true,
+    "note": "strtod validation returns 400 for non-numbers; isfinite() check returns 400 on overflow."
    },
    {
-    "line": 137,
+    "line": 176,
     "severity": "style",
     "what": "while(1) halts everything if the OLED is absent.",
-    "fix": "Continue without the display."
+    "fix": "Continue without the display.",
+    "fixed": true,
+    "note": "OLED made optional with a displayOk flag; all display calls are guarded and setup() continues without it."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "dark theme CSS",
+   "strtod validation and isfinite check",
+   "double + %.10g output",
+   "page JS shows server error text",
+   "OLED optional",
+   "Header comment block"
   ]
  },
  {
@@ -182,40 +249,55 @@
   ],
   "pins": "I2C default SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 51,
+    "line": 72,
     "severity": "bug",
     "what": "The raw string started at line 21 is never closed here: ')\" + result + R\"rawliteral(' is only a quote inside it (the terminator is ')rawliteral\"'), so the result is never inserted and that text is shown literally in the page.",
     "fix": "Write: ... <p id=\"result\">)rawliteral\" + result + R\"rawliteral(</p> ...",
-    "fixed": true
+    "fixed": true,
+    "note": "Already fixed in the file (verified): the raw string is closed and reopened around result."
    },
    {
-    "line": 142,
+    "line": 178,
     "severity": "bug",
     "what": "connectToWiFi() calls itself after every failed 30 s attempt: unbounded recursion that grows the stack and blocks the server for the whole retry.",
     "fix": "Make it return bool and retry from loop() with a non-blocking timer.",
-    "fixed": true
+    "fixed": true,
+    "note": "Already fixed in the file (verified): no recursion; a failed 30 s attempt restarts the board."
    },
    {
-    "line": 60,
+    "line": 76,
     "severity": "risk",
     "what": "atof() turns non-numeric input into 0 and the answer is still shown as a result.",
-    "fix": "Validate with strtod end pointer; show an error."
+    "fix": "Validate with strtod end pointer; show an error.",
+    "fixed": true,
+    "note": "parseNumber() uses strtod with end-pointer check; invalid input shows \"Not a valid number!\"."
    },
    {
-    "line": 100,
+    "line": 132,
     "severity": "style",
     "what": "for(;;) halts the sketch if the OLED is absent.",
-    "fix": "Continue without the display."
+    "fix": "Continue without the display.",
+    "fixed": true,
+    "note": "OLED made optional with a displayOk flag; all display calls are guarded and setup() continues without it."
    },
    {
-    "line": 157,
+    "line": 208,
     "severity": "risk",
     "what": "Intended to sit behind an ngrok tunnel but has no authentication or rate limit on /calculate.",
-    "fix": "Add a shared token check or keep the tunnel private."
+    "fix": "Add a shared token check or keep the tunnel private.",
+    "note": "Not fixed on purpose: adding auth would invent a feature; the header now states there is no authentication or rate limit and the tunnel URL must be kept private."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "strtod validation, isfinite check, %.10g output",
+   "OLED optional",
+   "added <meta charset> so the multiplication and division signs render",
+   "added #include <Wire.h>",
+   "Header comment block (states no authentication)"
   ]
  },
  {
@@ -236,32 +318,54 @@
   ],
   "pins": "LED GPIO 25, 26; I2C SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 117,
+    "line": 133,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials hang setup() forever.",
-    "fix": "Add a millis() deadline and a failure path."
+    "fix": "Add a millis() deadline and a failure path.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    },
    {
-    "line": 128,
+    "line": 153,
     "severity": "risk",
     "what": "State-changing routes are GET and unauthenticated: link prefetch, a crawler or any page on the LAN can toggle the LEDs.",
-    "fix": "Use HTTP_POST for /red/on etc. (form buttons) and optionally a token."
+    "fix": "Use HTTP_POST for /red/on etc. (form buttons) and optionally a token.",
+    "fixed": true,
+    "note": "Buttons are now POST forms and the four routes are HTTP_POST with a 303 redirect back to /."
    },
    {
-    "line": 141,
+    "line": 167,
     "severity": "risk",
     "what": "WiFi.reconnect() is called on every loop pass while offline (thousands per second), which can disrupt the stack's own auto-reconnect.",
-    "fix": "Retry on a timer (e.g. every 10 s) or rely on setAutoReconnect(true)."
+    "fix": "Retry on a timer (e.g. every 10 s) or rely on setAutoReconnect(true).",
+    "fixed": true,
+    "note": "Reconnect is attempted once per 10 s on a millis() timer."
    },
    {
-    "line": 99,
+    "line": 109,
     "severity": "style",
     "what": "Halts forever if the OLED is absent although the LED server does not need it.",
-    "fix": "Continue without the display."
+    "fix": "Continue without the display.",
+    "fixed": true,
+    "note": "OLED made optional with a displayOk flag; all display calls are guarded and setup() continues without it."
+   },
+   {
+    "line": 153,
+    "severity": "style",
+    "what": "POST routes are still unauthenticated, so any host on the LAN can send the POST.",
+    "fix": "Add a shared token if the network is not trusted."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "LED routes changed to POST with form buttons and 303 redirect",
+   "10 s Wi-Fi reconnect timer",
+   "OLED optional",
+   "added #include <Wire.h>",
+   "Header comment block (states no authentication)"
   ]
  },
  {
@@ -282,32 +386,55 @@
   ],
   "pins": "LED GPIO 25, 26, 2; I2C SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 143,
+    "line": 181,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials hang setup() forever.",
-    "fix": "Add a millis() deadline and a failure path."
+    "fix": "Add a millis() deadline and a failure path.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    },
    {
-    "line": 156,
+    "line": 204,
     "severity": "risk",
     "what": "State-changing routes are GET and unauthenticated, so any LAN page, prefetch or crawler can toggle the LEDs.",
-    "fix": "Use POST handlers, optionally with a token."
+    "fix": "Use POST handlers, optionally with a token.",
+    "fixed": true,
+    "note": "The six LED routes are HTTP_POST and the page JS now calls fetch with method POST."
    },
    {
-    "line": 78,
+    "line": 93,
     "severity": "bug",
     "what": "fetch() ignores the response and errors: if a request fails the switch shows a state the board never applied, and other clients are not updated until reload.",
-    "fix": "Check response.ok and revert the checkbox on failure; poll a /state route."
+    "fix": "Check response.ok and revert the checkbox on failure; poll a /state route.",
+    "fixed": true,
+    "note": "fetch checks response.ok and reverts the checkbox on failure; added GET /state and a 3 s poll so other clients stay in sync."
    },
    {
-    "line": 172,
+    "line": 223,
     "severity": "risk",
     "what": "WiFi.reconnect() runs on every loop pass while offline, which can disrupt the stack's own reconnect.",
-    "fix": "Retry on a timer or use setAutoReconnect(true)."
+    "fix": "Retry on a timer or use setAutoReconnect(true).",
+    "fixed": true,
+    "note": "Reconnect is attempted once per 10 s on a millis() timer."
+   },
+   {
+    "line": 204,
+    "severity": "style",
+    "what": "POST routes are still unauthenticated, so any host on the LAN can send the POST.",
+    "fix": "Add a shared token if the network is not trusted."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "LED routes changed to POST; page JS updated",
+   "fetch result check with revert, /state route and 3 s polling",
+   "10 s Wi-Fi reconnect timer",
+   "OLED optional",
+   "added #include <Wire.h>",
+   "Header comment block (states no authentication)"
   ]
  }
 ]

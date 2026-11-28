@@ -1,3 +1,10 @@
+/*
+  Weather and moon icon preview (no network)
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Draws four weather icons and eight moon-phase icons on the display, for testing the
+  icons used by the weather clock sketches. Libraries (Library Manager): Adafruit SSD1306,
+  Adafruit GFX Library. Nothing to configure.
+*/
 // Sketch displays several weather and moon phase icons - testing for weather clock
 
 #include <Arduino.h>

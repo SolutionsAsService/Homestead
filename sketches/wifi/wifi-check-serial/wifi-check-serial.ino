@@ -1,3 +1,10 @@
+// wifi-check-serial: Wi-Fi connection diagnostic. Tries for up to 15 s (30 x 500 ms), printing WiFi.status() each
+// attempt, then prints the IP or "Failed to connect!".
+// Board:    ESP32. Hardware: none. Serial monitor at 115200 baud.
+// Libraries: none to install (WiFi ships with the core).
+// Configure: copy secrets.example.h to secrets.h and set WIFI_SSID and WIFI_PASSWORD.
+// Limits:   runs once from setup(); loop() is empty, so reset the board to try again.
+
 #include <WiFi.h>
 #include "secrets.h"   // copy secrets.example.h to secrets.h and fill it in (not committed)
 

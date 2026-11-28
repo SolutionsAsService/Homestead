@@ -12,31 +12,50 @@
    "Wire",
    "Adafruit_GFX",
    "Adafruit_SSD1306",
-   "TinyGPSPlus",
-   "SoftwareSerial (EspSoftwareSerial)"
+   "TinyGPSPlus"
   ],
-  "pins": "GPS RX 16, GPS TX 17; OLED I2C default (SDA 21, SCL 22)",
+  "pins": "GPS TX->GPIO16 (RX2), GPS RX->GPIO17 (TX2); OLED I2C SDA 21, SCL 22",
   "needs_wifi": false,
-  "status": "unclear",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 5,
+    "line": 37,
     "severity": "risk",
     "what": "<SoftwareSerial.h> is not part of the ESP32 Arduino core; it compiles only if the third-party EspSoftwareSerial library is installed, and GPIO16/17 are the hardware UART2 pins anyway.",
-    "fix": "Use HardwareSerial: Serial2.begin(9600, SERIAL_8N1, 16, 17) and feed Serial2 to gps.encode()."
+    "fix": "Use HardwareSerial: Serial2.begin(9600, SERIAL_8N1, 16, 17) and feed Serial2 to gps.encode().",
+    "fixed": true,
+    "note": "Switched to hardware Serial2 on GPIO16/17, SoftwareSerial removed."
    },
    {
-    "line": 59,
+    "line": 71,
     "severity": "risk",
     "what": "TinyGPSPlus location.isValid() stays true after the first fix even if the fix is later lost, so stale coordinates are shown as current.",
-    "fix": "Also require gps.location.age() < 2000 (or 5000) ms."
+    "fix": "Also require gps.location.age() < 2000 (or 5000) ms.",
+    "fixed": true,
+    "note": "A fix is shown only if location.age() < 5000 ms."
    },
    {
     "line": 42,
     "severity": "style",
     "what": "randomSeed(analogRead(0)) is unused.",
-    "fix": "Remove it."
+    "fix": "Remove it.",
+    "fixed": true,
+    "note": "Removed the unused randomSeed."
+   },
+   {
+    "line": 8,
+    "severity": "risk",
+    "what": "GPIO16/17 are used by PSRAM on WROVER modules, so Serial2 on those pins fails there.",
+    "fix": "Pick other pins for RXPin/TXPin on WROVER boards."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "SoftwareSerial -> Serial2 (SERIAL_8N1, RX16, TX17)",
+   "Stale-fix check with location.age()",
+   "Display redrawn once a second so a lost fix or missing data shows",
+   "Removed unused randomSeed",
+   "Header comment block"
   ]
  },
  {
@@ -48,6 +67,7 @@
   ],
   "libraries": [
    "WiFi",
+   "WiFiClientSecure",
    "HTTPClient",
    "ArduinoJson",
    "Adafruit_GFX",
@@ -56,40 +76,65 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 171,
+    "line": 100,
     "severity": "bug",
     "what": "retryWeatherFetch() loops only while lastWeather == 0, but fetchWeather() sets lastWeather = millis() on every attempt. After the first fetch the 10-minute call at L79 never calls fetchWeather() again, so weather freezes at its startup values (and failed first fetches are never retried).",
     "fix": "Call fetchWeather() directly from loop() and have it return success/failure; keep lastWeather unchanged on failure and retry sooner.",
-    "fixed": true
+    "fixed": true,
+    "note": "Replaced the old workaround: fetchWeather() returns success, loop() retries after 60 s on failure and waits 10 min after a success."
    },
    {
-    "line": 114,
+    "line": 143,
     "severity": "risk",
     "what": "Time sync: after 3 failures the loop makes a 4th getLocalTime() call, and if that succeeds retries==3 still returns false (L119). Failed syncs never set lastNTP, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass (L78) and freezes the display.",
-    "fix": "Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call."
+    "fix": "Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call.",
+    "fixed": true,
+    "note": "Every NTP attempt stamps lastNTP, success is tracked in a bool, the extra blocking call is gone, failed syncs retry after 5 min."
    },
    {
-    "line": 141,
+    "line": 170,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Now https:// with WiFiClientSecure::setInsecure (encrypted, server not verified)."
    },
    {
-    "line": 18,
+    "line": 34,
     "severity": "risk",
     "what": "POSIX TZ \"MST7MDT\" has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November.",
-    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": true,
+    "note": "tzString is now \"MST7MDT,M3.2.0,M11.1.0\" (variable renamed from timezone to avoid clashing with the libc symbol)."
    },
    {
     "line": 149,
     "severity": "style",
     "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
-    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check.",
+    "fixed": false,
+    "note": "Left as DynamicJsonDocument: it works in ArduinoJson 6 and 7 (deprecated warning in 7), whereas JsonDocument would break v6."
+   },
+   {
+    "line": 170,
+    "severity": "risk",
+    "what": "setInsecure() skips certificate verification, so the weather server is not authenticated.",
+    "fix": "Use client.setCACert() with the OpenWeatherMap root CA if that matters."
    }
   ],
-  "path": "sketches/collars/weather-clock-OLED-2/weather-clock-OLED-2.ino"
+  "path": "sketches/collars/weather-clock-OLED-2/weather-clock-OLED-2.ino",
+  "improved": true,
+  "changes": [
+   "Weather fetch returns bool, retry timing via weatherOk (60 s / 10 min), single attempt per call",
+   "NTP attempts stamped and retried after 5 min on failure",
+   "HTTPS (setInsecure) instead of plain HTTP, 8 s HTTP timeout, key never printed",
+   "POSIX TZ with DST rule",
+   "Wi-Fi reconnect throttled to every 30 s",
+   "Checks that main.temp exists before using JSON; \"| \\\"\\\"\" defaults for strings",
+   "Header comment block"
+  ]
  }
 ]

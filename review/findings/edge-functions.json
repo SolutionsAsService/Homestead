@@ -16,32 +16,49 @@
   ],
   "pins": "I2C default SDA 21, SCL 22 (hall sensor uses GPIO36/39 internally)",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 138,
+    "line": 166,
     "severity": "bug",
     "what": "delay(1000) in loop() after handleClient() means web requests wait up to a second; the page polls every second, so responses lag and requests pile up.",
-    "fix": "Replace with a millis() timer for the OLED/Serial update and no delay."
+    "fix": "Replace with a millis() timer for the OLED/Serial update and no delay.",
+    "fixed": true,
+    "note": "The 1 s delay is gone; OLED/Serial update runs on a millis() timer and handleClient runs every pass."
    },
    {
-    "line": 57,
+    "line": 36,
     "severity": "risk",
     "what": "hall_sensor_read() is an IDF call, not the Arduino hallRead(); it exists only on the classic ESP32 and was removed with the hall driver in Arduino-ESP32 core 3.x / IDF 5, so the sketch will not compile there or on S2/S3/C3.",
-    "fix": "State the supported core version, or drop the hall sensor for a supported input."
+    "fix": "State the supported core version, or drop the hall sensor for a supported input.",
+    "fixed": true,
+    "note": "readHall() uses hallRead() on classic ESP32 core 2.x and returns 0 (with a Serial note) on core 3.x and other chips, so the sketch compiles everywhere; no hall reading is possible on core 3.x."
    },
    {
-    "line": 131,
+    "line": 172,
     "severity": "bug",
     "what": "On the 32 px display, size-2 text at y=5 and y=20 overlaps and the second line (16 px tall) runs off the bottom at 36 px.",
-    "fix": "Use size 1, or put 'Hall:' and the value on one size-2 line at y=8."
+    "fix": "Use size 1, or put 'Hall:' and the value on one size-2 line at y=8.",
+    "fixed": true,
+    "note": "OLED shows \"Hall:<value>\" on one size-2 line at y=8."
    },
    {
-    "line": 79,
+    "line": 161,
     "severity": "risk",
     "what": "The WiFi wait is bounded, but when it fails the server still starts and nothing retries.",
-    "fix": "Retry WiFi in loop() on a timer."
+    "fix": "Retry WiFi in loop() on a timer.",
+    "fixed": true,
+    "note": "Loop retries WiFi.reconnect() every 15 s when disconnected."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "non-blocking 1 s timer instead of delay(1000)",
+   "hall read wrapped in readHall() behind core/chip checks",
+   "one-line OLED layout that fits 32 px",
+   "Wi-Fi retry timer",
+   "OLED optional",
+   "Header comment block"
   ]
  }
 ]

@@ -1,5 +1,16 @@
+/*
+  Alpha Vantage stock ticker
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, default pins (SDA GPIO21, SCL GPIO22).
+  Fetches GLOBAL_QUOTE prices for AAPL, GOOGL, MSFT, AMZN every 4 hours (plus once at boot)
+  and lists them on the four lines of the display, keeping the last good price per symbol.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, ALPHAVANTAGE_API_KEY.
+  Limits: free tier is 25 calls/day; 4 symbols every 4 h is 24 calls, and each reboot spends 4
+  more. HTTPS uses setInsecure() (encrypted, server certificate not verified).
+*/
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -27,6 +38,8 @@ volatile bool wifiReady = false;
 unsigned long lastUpdate = 0;
 const unsigned long updateInterval = 4UL * 60UL * 60UL * 1000UL; // 4 hours: 4 symbols x 6 refreshes = 24 calls a day, inside the free Alpha Vantage limit of 25
 uint8_t nextSymbolIndex = 0;
+bool everConnected = false;   // fetch immediately only on the first connection
+String prices[sizeof(symbols) / sizeof(symbols[0])];   // last good price per symbol ("" = none yet)
 
 // ── Forward Declarations ────────────────────────────────────────────
 void onGotIP          (WiFiEvent_t event, WiFiEventInfo_t info);
@@ -84,8 +97,11 @@ void onGotIP(WiFiEvent_t event, WiFiEventInfo_t info) {
   Serial.print("[WiFi] CONNECTED, IP=");
   Serial.println(WiFi.localIP());
   wifiReady = true;
-  // Reset timer so we fetch immediately
-  lastUpdate = millis() - updateInterval;   // fetch right away on connect, then every updateInterval
+  // First connection only: fetch right away, then every updateInterval (reconnects must not burn API calls)
+  if (!everConnected) {
+    everConnected = true;
+    lastUpdate = millis() - updateInterval;
+  }
 }
 
 // ── Event: Disconnected ──────────────────────────────────────────────
@@ -101,36 +117,40 @@ void onDisconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
 
 // ── Fetch Quotes & Update OLED ──────────────────────────────────────
 void fetchAndDisplay() {
-  display.clearDisplay();
-
-  for (uint8_t line = 0; line < symbolCount; line++) {
-    const char* sym = symbols[(nextSymbolIndex + line) % symbolCount];
-    String url = String(apiBaseURL) + sym + "&apikey=" + apiKey;
-    Serial.println("[HTTP] GET " + url);
-
+  // Fetch every symbol; keep the previous price when a call fails
+  for (uint8_t i = 0; i < symbolCount; i++) {
+    String url = String(apiBaseURL) + symbols[i] + "&apikey=" + apiKey;   // never printed: it holds the key
+    WiFiClientSecure client;
+    client.setInsecure();   // encrypted, server certificate not verified
     HTTPClient http;
-    http.begin(url);
+    http.setTimeout(8000);
+    http.begin(client, url);
     int code = http.GET();
-    String text = "---";
 
     if (code == HTTP_CODE_OK) {
       String payload = http.getString();
-      Serial.println("[HTTP] Payload: " + payload);
-      DynamicJsonDocument doc(JSON_OBJECT_SIZE(1) + JSON_OBJECT_SIZE(8) + 200);
+      DynamicJsonDocument doc(1024);   // "Global Quote" has 10 members
       if (deserializeJson(doc, payload) == DeserializationError::Ok) {
-        text = doc["Global Quote"]["05. price"] | "---";
+        const char* p = doc["Global Quote"]["05. price"].as<const char*>();
+        if (p) prices[i] = p;
+        else Serial.printf("[AV] %s: no price in reply (rate limit?)\n", symbols[i]);
       } else {
         Serial.println("[JSON] parse error");
       }
     } else {
-      Serial.printf("[HTTP] err %d\n", code);
+      Serial.printf("[HTTP] %s err %d\n", symbols[i], code);
     }
     http.end();
-
-    display.setCursor(0, line * 8);
-    display.printf("%s: $%s", sym, text.c_str());
     delay(200);  // respect rate limits
   }
 
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(1);
+  for (uint8_t line = 0; line < symbolCount; line++) {
+    uint8_t idx = (nextSymbolIndex + line) % symbolCount;
+    display.setCursor(0, line * 8);
+    display.printf("%s: $%s", symbols[idx], prices[idx].length() ? prices[idx].c_str() : "---");
+  }
   display.display();
 }

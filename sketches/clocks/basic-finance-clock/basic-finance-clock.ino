@@ -1,5 +1,17 @@
+/*
+  Weather and stock ticker clock
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, default pins (SDA GPIO21, SCL GPIO22).
+  Line 1 time/date (NTP, US Mountain Time with DST), line 2 Taos temperature C/F and
+  line 3 description, humidity, wind (m/s) from OpenWeatherMap (every 10 min, HTTPS),
+  line 4 a scrolling price line for AAPL, GOOGL, MSFT, AMZN from Alpha Vantage.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY, ALPHAVANTAGE_API_KEY.
+  Limits: Alpha Vantage free tier is 25 calls/day; 4 symbols every 4 h is 24 calls, and each
+  reboot spends 4 more. HTTPS uses setInsecure() (encrypted, server not verified).
+*/
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <Wire.h>
@@ -15,7 +27,7 @@ const char* country    = "US";
 const char* owmKey     = OWM_API_KEY;
 const char* avKey      = ALPHAVANTAGE_API_KEY;
 const char* ntpServer  = "pool.ntp.org";
-const char* timezone   = "MST7MDT"; // Mountain Standard/Daylight
+const char* timezone   = "MST7MDT,M3.2.0,M11.1.0"; // Mountain time with US DST rule
 
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL;  // 10 min
@@ -43,6 +55,7 @@ const uint8_t symbolCount = sizeof(symbols)/sizeof(symbols[0]);
 
 // ── Prototypes ───────────────────────────────────
 void connectWiFi();
+void ensureWiFi();
 bool syncTime();
 void fetchWeather();
 void fetchStocks();
@@ -64,6 +77,7 @@ void setup() {
 }
 
 void loop() {
+  ensureWiFi();
   unsigned long now = millis();
   if (now - lastNTP   > NTP_INTERVAL)   syncTime();
   if (now - lastWeather > WEATHER_INTERVAL) fetchWeather();
@@ -89,6 +103,17 @@ void connectWiFi() {
   }
 }
 
+// Re-join Wi-Fi if the link dropped (tried at most every 15 s)
+void ensureWiFi() {
+  static unsigned long lastTry = 0;
+  if (WiFi.status() == WL_CONNECTED) return;
+  if (millis() - lastTry < 15000UL) return;
+  lastTry = millis();
+  Serial.println("WiFi down, reconnecting");
+  WiFi.disconnect();
+  WiFi.begin(ssid, password);
+}
+
 bool syncTime() {
   Serial.println("Syncing NTP…");
   configTzTime(timezone, ntpServer);
@@ -105,11 +130,15 @@ bool syncTime() {
 
 // ── Fetch Weather ─────────────────────────────────
 void fetchWeather() {
-  if (WiFi.status()!=WL_CONNECTED) return;
-  String url = String("http://api.openweathermap.org/data/2.5/weather?q=")
+  if (WiFi.status()!=WL_CONNECTED) {
+    lastWeather = millis() - WEATHER_INTERVAL + 30000UL;   // no Wi-Fi: retry in 30 s
+    return;
+  }
+  String url = String("https://api.openweathermap.org/data/2.5/weather?q=")
              + city + "," + country
              + "&units=metric&appid=" + owmKey;
-  HTTPClient http; http.begin(url);
+  WiFiClientSecure client; client.setInsecure();   // key is encrypted; server certificate not verified
+  HTTPClient http; http.setTimeout(8000); http.begin(client, url);
   int code = http.GET();
   if (code==HTTP_CODE_OK) {
     String body = http.getString();
@@ -129,25 +158,30 @@ void fetchWeather() {
 
 // ── Fetch Stocks & Prepare Scroll ────────────────
 void fetchStocks() {
-  if (WiFi.status()!=WL_CONNECTED) return;
-  scrollText = "";
+  if (WiFi.status()!=WL_CONNECTED) {
+    lastStock = millis() - STOCK_INTERVAL + 60000UL;   // no Wi-Fi: retry in 1 min (no API calls used)
+    return;
+  }
+  String newText = "";   // built aside so a failed refresh keeps the old ticker
   for (uint8_t i=0; i<symbolCount; i++) {
     const char* s = symbols[i];
     String url = String("https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=")
                + s + "&apikey=" + avKey;
-    HTTPClient http; http.begin(url);
+    WiFiClientSecure client; client.setInsecure();
+    HTTPClient http; http.setTimeout(8000); http.begin(client, url);
     int code = http.GET();
     if (code==HTTP_CODE_OK) {
       String body = http.getString();
-      DynamicJsonDocument doc(512);
+      DynamicJsonDocument doc(1024);   // "Global Quote" has 10 members
       if (!deserializeJson(doc, body)) {
-        const char* p = doc["Global Quote"]["05. price"] | "---";
-        scrollText += String(s) + ":$" + p + "   ";
+        const char* p = doc["Global Quote"]["05. price"].as<const char*>();
+        if (p) newText += String(s) + ":$" + p + "   ";   // rate-limit replies have no price
       }
     }
     http.end();
     delay(200);
   }
+  if (newText.length() > 0) scrollText = newText;
   // compute scroll width
   int16_t x1,y1; uint16_t w,h;
   display.setTextSize(1);
@@ -166,7 +200,7 @@ void drawDisplay() {
   // Line 1: Time & Date
   struct tm tm;
   char buf1[20];
-  if (getLocalTime(&tm)) {
+  if (getLocalTime(&tm, 0)) {   // 0 ms timeout: never stall the scroll
     strftime(buf1, sizeof(buf1), "%I:%M %p %m-%d-%y", &tm);
   } else strcpy(buf1, "Time N/A");
   display.setCursor(0,0);
@@ -178,7 +212,7 @@ void drawDisplay() {
 
   // Line 3: Weather | Humidity | Wind
   display.setCursor(0,16);
-  display.printf("%s H:%d%% W:%.1fm/s",
+  display.printf("%.8s H:%d%% W:%.0f",   // max 20 chars; wind in m/s
                  weatherDesc.c_str(), humidity, windSpeed);
 
   // Line 4: Scrolling Finance

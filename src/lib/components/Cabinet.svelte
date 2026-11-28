@@ -3,13 +3,13 @@
   let { counts } = $props();
   const drawers = $derived(cabinetDrawers(counts));
   const desc = $derived(
-    'A wooden parts cabinet with five drawers, drawn flat: CODE, WOOD, GARDEN, SOIL and COOP in pixel letters on black plates, each with its count, and a gold handle. ' +
+    'A wooden parts cabinet with six drawers, drawn flat: CODE, WOOD, GARDEN, SOIL, COOP and KITCHEN in pixel letters on black plates, each with its count, and a gold handle. ' +
       drawers.map((d) => `${d.label} has ${d.count} ${d.unit}`).join(', ') + '. Each drawer is a link to that section.'
   );
 </script>
 
-<svg class="cabinet" viewBox="0 0 640 570" role="group" aria-label={desc}>
-  <rect x="12" y="12" width="616" height="546" rx="14" fill={C.WOOD} />
+<svg class="cabinet" viewBox="0 0 640 672" role="group" aria-label={desc}>
+  <rect x="12" y="12" width="616" height="648" rx="14" fill={C.WOOD} />
   {#each drawers as d (d.key)}
     <a href="/{d.key}" aria-label="{d.label}: {d.count} {d.unit}" class="dr">
       <rect x="40" y={d.y} width="560" height="92" rx="6" fill={d.hue} />

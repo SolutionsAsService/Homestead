@@ -1,3 +1,11 @@
+// basic-slave: joins Wi-Fi with static IP 192.168.1.101 and answers every TCP connection on port 5000 with
+// "OK", then closes it. Pair with basic-master.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x). Hardware: none. Serial monitor at 115200 baud.
+// Libraries: none to install (WiFi ships with the core).
+// Configure: copy secrets.example.h to secrets.h (WIFI_SSID, WIFI_PASSWORD); set a different local_IP for each peer
+//           and edit gateway/subnet if your network is not 192.168.1.x.
+// Limits:   wait for Wi-Fi is 20 s, then the board restarts. No authentication on the TCP port.
+
 /******************************
  * Peer Node – Mesh Connection
  *
@@ -20,7 +28,7 @@
 const char* ssid = WIFI_SSID;
 const char* password = WIFI_PASSWORD;
 
-// Assign a unique static IP for this peer
+// Assign a unique static IP for this peer (assumes a 192.168.1.x network: edit to match your router)
 IPAddress local_IP(192,168,1,101);  // Change this for each peer
 IPAddress gateway(192,168,1,1);
 IPAddress subnet(255,255,255,0);
@@ -35,7 +43,10 @@ void setup() {
   delay(100);
   
   // Configure WiFi with static IP and connect
-  WiFi.config(local_IP, gateway, subnet);
+  WiFi.mode(WIFI_STA);
+  if (!WiFi.config(local_IP, gateway, subnet)) {
+    Serial.println("WiFi.config failed: static IP not applied");
+  }
   WiFi.begin(ssid, password);
   Serial.print("Connecting to WiFi");
   unsigned long _wifiStart = millis();   // give up after 20 s instead of waiting forever
@@ -61,6 +72,13 @@ void setup() {
 // Main Loop
 //-------------------------
 void loop() {
+  // If Wi-Fi drops, retry every 10 s without blocking
+  static unsigned long lastReconnect = 0;
+  if (WiFi.status() != WL_CONNECTED && millis() - lastReconnect > 10000) {
+    lastReconnect = millis();
+    WiFi.reconnect();
+  }
+
   WiFiClient client = server.available();
   
   if (client) {

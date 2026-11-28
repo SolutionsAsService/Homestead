@@ -14,11 +14,17 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 12,
+    "line": 19,
     "severity": "risk",
     "what": "Connect loop has no timeout; with wrong credentials it dots forever and never reaches loop().",
-    "fix": "Add an attempt/millis limit and report failure."
+    "fix": "Add an attempt/millis limit and report failure.",
+    "fixed": true,
+    "note": "Already had a 20 s deadline (verified); on failure it restarts the board."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block"
   ]
  },
  {
@@ -34,6 +40,10 @@
   "pins": "",
   "needs_wifi": true,
   "status": "works as far as reading shows",
-  "issues": []
+  "issues": [],
+  "improved": true,
+  "changes": [
+   "Header comment block"
+  ]
  }
 ]

@@ -1,3 +1,11 @@
+// OLED Smoke Test
+// Starts a 128x32 SSD1306 OLED (I2C 0x3C), prints two lines, moves a rectangle across
+// the screen, then shows "Done!". Status and failure messages go to Serial at 115200.
+// Board: ESP32 dev board.
+// Wiring: OLED SDA to GPIO21, SCL to GPIO22 (ESP32 default I2C pins), VCC, GND.
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306. (Wire is built in.)
+// Nothing to configure. Limits: halts if the OLED is not found.
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>

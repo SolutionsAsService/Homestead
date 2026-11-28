@@ -18,17 +18,24 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 6,
+    "line": 17,
     "severity": "risk",
     "what": "GPIO2 is a strapping pin and not every ESP32 devkit has an LED on it, though the comment says 'onboard LED'.",
     "fix": "Check board, or use an external LED on another pin."
    },
    {
-    "line": 123,
+    "line": 138,
     "severity": "style",
     "what": "The display keeps the last letter during the inter-word gap; blocking delays mean the sketch cannot respond to anything.",
-    "fix": "Clear the display at the word gap."
+    "fix": "Clear the display at the word gap.",
+    "fixed": true,
+    "note": "Display is now cleared at the start of the inter-word gap."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment",
+   "Blank the OLED during the word gap"
   ]
  },
  {
@@ -41,21 +48,26 @@
   "libraries": [],
   "pins": "LED 2",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 38,
+    "line": 47,
     "severity": "bug",
     "what": "Word gap is wrong: sendMorseChar already ends each letter with a 3-unit gap, then the space adds 6 more, giving 9 units instead of 7 (comment at line 36 assumes only 1 unit has passed).",
     "fix": "Change delay(6 * UNIT_TIME) to delay(4 * UNIT_TIME), as LED-morse-OLED does.",
-    "fixed": true
+    "fixed": true,
+    "note": "Verified in the file: space adds 4 units after the 3-unit letter gap."
    },
    {
-    "line": 4,
+    "line": 13,
     "severity": "risk",
     "what": "GPIO2 is a strapping pin and some devkits have no LED there.",
     "fix": "Verify the board or use an external LED."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment (word-gap fix was already in the file and is correct: 3 + 4 = 7 units)"
   ]
  },
  {
@@ -71,11 +83,15 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 4,
+    "line": 12,
     "severity": "risk",
     "what": "GPIO2 is a strapping pin and not every devkit has an LED on it.",
     "fix": "Check board or use an external LED."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment noting the GPIO2 strapping-pin caveat"
   ]
  },
  {
@@ -94,7 +110,11 @@
   "pins": "I2C default (SDA21/SCL22)",
   "needs_wifi": false,
   "status": "works as far as reading shows",
-  "issues": []
+  "issues": [],
+  "improved": true,
+  "changes": [
+   "Added header comment"
+  ]
  },
  {
   "path": "sketches/basics/basic-LED-Xmas/basic-LED-Xmas.ino",
@@ -112,11 +132,18 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 15,
+    "line": 9,
     "severity": "style",
     "what": "Pins match ESP/basic/LED/readme.md (25 red, 26 green), but the readme only describes the red-high/green-low state, not the four-step cycle.",
-    "fix": "Update readme to mention the both-on and both-off steps."
+    "fix": "Update readme to mention the both-on and both-off steps.",
+    "fixed": true,
+    "note": "README now mentions the both-on and both-off steps."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment",
+   "README.md now describes the four-step cycle"
   ]
  },
  {
@@ -134,38 +161,62 @@
   ],
   "pins": "I2C SDA21/SCL22, GPIO0 via analogRead(0)",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 22,
+    "line": 27,
     "severity": "risk",
     "what": "Quotes cannot be verified from the file (no sources). Lines 22 and 26 are the 'Rothschild/bankers' and 'Lincoln death' passages, widely reported as spurious texts not found in Bismarck's writings; they show antisemitic content on a hobby display.",
-    "fix": "Remove lines 22 and 26 and source the rest."
+    "fix": "Remove lines 22 and 26 and source the rest.",
+    "fixed": true,
+    "note": "Removed both spurious passages."
    },
    {
-    "line": 17,
+    "line": 27,
     "severity": "risk",
     "what": "Several other quotes are commonly misattributed (e.g. 'Laws are like sausages', 'People never lie so much as after a hunt...', 'Whoever desires peace, let him prepare for war' is Vegetius); no citation given.",
-    "fix": "Cite a primary source per quote or label as 'attributed'."
+    "fix": "Cite a primary source per quote or label as 'attributed'.",
+    "fixed": true,
+    "note": "Added a comment above the list saying all quotes are attributed/unverified and naming known misattributions; sources still not supplied."
    },
    {
-    "line": 25,
+    "line": 37,
     "severity": "style",
     "what": "Near-duplicate quote at lines 25 and 28 ('speeches' vs 'speeches and majority decisions').",
-    "fix": "Delete one."
+    "fix": "Delete one.",
+    "fixed": true,
+    "note": "Removed the \"means of speeches\" duplicate."
    },
    {
-    "line": 55,
+    "line": 5,
     "severity": "risk",
     "what": "analogRead(0) reads GPIO0 (strapping pin) on ESP32, giving a near-constant seed, so the quote order repeats each boot.",
-    "fix": "Use randomSeed(esp_random())."
+    "fix": "Use randomSeed(esp_random()).",
+    "fixed": true,
+    "note": "randomSeed(esp_random())."
    },
    {
-    "line": 22,
+    "line": 88,
     "severity": "risk",
     "what": "The ~500-char quote at line 22 scrolls for over a minute with blocking delay(), so nothing else can run.",
-    "fix": "Skip very long entries or use millis()-based scrolling."
+    "fix": "Skip very long entries or use millis()-based scrolling.",
+    "fixed": true,
+    "note": "The long entry is gone and scrolling is timed with millis()."
+   },
+   {
+    "line": 27,
+    "severity": "risk",
+    "what": "The remaining quotes are still unsourced; several are likely misattributed (only labelled, not verified).",
+    "fix": "Cite a primary source per quote or delete the unverifiable ones."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment",
+   "Removed the two spurious Rothschild/Lincoln \"bankers\" quotes and the near-duplicate quote",
+   "Comment states the quotes are attributed and unverified, with examples of known misattributions",
+   "Seed from esp_random() instead of analogRead(0)",
+   "Scrolling now a millis() state machine in loop() (no blocking delay)"
   ]
  },
  {
@@ -187,17 +238,24 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 12,
+    "line": 22,
     "severity": "risk",
     "what": "GPIO15 is a strapping pin: a button held at boot silences the boot log, though it is otherwise usable.",
     "fix": "Use a non-strapping pin such as 27 or 32."
    },
    {
-    "line": 39,
+    "line": 24,
     "severity": "style",
     "what": "No debounce; contact bounce causes extra redraws (harmless, display only).",
-    "fix": "Add a 20 ms debounce if the state will drive actions."
+    "fix": "Add a 20 ms debounce if the state will drive actions.",
+    "fixed": true,
+    "note": "Added a 20 ms millis()-based debounce."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment (GPIO15 strapping-pin caveat, alternative pins)",
+   "Added 20 ms millis() debounce"
   ]
  },
  {
@@ -218,17 +276,27 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 49,
+    "line": 56,
     "severity": "style",
     "what": "The title and artist are hard-coded, there is no button input, and the identical frame is redrawn every second.",
-    "fix": "Draw once in setup, or add inputs/real data."
+    "fix": "Draw once in setup, or add inputs/real data.",
+    "fixed": true,
+    "note": "Frame is drawn once from setup via drawScreen()."
    },
    {
-    "line": 41,
+    "line": 47,
     "severity": "risk",
     "what": "If real titles exceed 21 characters, default wrap pushes them into the artist line at y=10 and over the icons.",
-    "fix": "Use setTextWrap(false) with scrolling or truncate."
+    "fix": "Use setTextWrap(false) with scrolling or truncate.",
+    "fixed": true,
+    "note": "Text wrap is off, so long titles are cut off at the edge instead of overwriting the artist line and icons (no scrolling added)."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment",
+   "Static frame drawn once in setup; loop idles",
+   "setTextWrap(false) so long titles cannot run into the artist line"
   ]
  },
  {
@@ -246,26 +314,47 @@
   ],
   "pins": "I2C SDA21/SCL22, GPIO0 via analogRead(0)",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 14,
+    "line": 26,
     "severity": "risk",
     "what": "The comment says 'inspired', yet the display shows the lines as quotes. Lines 19-20 ('TempleOS is divine; every line is blessed', 'Programming is sacred - walking the line') look invented and no source is given for any line.",
-    "fix": "Label as paraphrase or remove unsourced lines."
+    "fix": "Label as paraphrase or remove unsourced lines.",
+    "fixed": true,
+    "note": "Removed the two invented lines and labelled the rest unsourced/unverified paraphrases."
    },
    {
-    "line": 46,
+    "line": 5,
     "severity": "risk",
     "what": "analogRead(0) reads GPIO0 (strapping pin) on ESP32, near-constant seed.",
-    "fix": "Use randomSeed(esp_random())."
+    "fix": "Use randomSeed(esp_random()).",
+    "fixed": true,
+    "note": "randomSeed(esp_random())."
    },
    {
-    "line": 16,
+    "line": 27,
     "severity": "style",
     "what": "Typo 'Its' for 'It's'.",
-    "fix": "Fix the apostrophe."
+    "fix": "Fix the apostrophe.",
+    "fixed": true,
+    "note": "Fixed the apostrophe."
+   },
+   {
+    "line": 26,
+    "severity": "risk",
+    "what": "The three remaining lines are still unsourced and unverified.",
+    "fix": "Cite a source for each or remove it."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Added header comment",
+   "Removed the two invented-looking lines",
+   "Comment now says the lines are unsourced/unverified paraphrases",
+   "Fixed \"Its\" to \"It's\"",
+   "Seed from esp_random()",
+   "Scrolling now a millis() state machine (no blocking delay)"
   ]
  }
 ]

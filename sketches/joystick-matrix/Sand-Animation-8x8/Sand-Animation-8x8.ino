@@ -1,3 +1,13 @@
+// Falling Sand 8x8 Animation
+// Spawns grains at the top of an 8x8 LED matrix and moves them down or diagonally each
+// 60 ms frame (random diagonal order). Occasional random "wind" nudges grains sideways.
+// When the top row is full the matrix is cleared and the animation restarts.
+// Board: Arduino-compatible board or ESP32.
+// Wiring: Adafruit 8x8 LED matrix with HT16K33 backpack on I2C at 0x70 (SDA/SCL pins of
+//   the board). On non-ESP32 boards pin A0 is left unconnected to seed the RNG.
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit LED Backpack Library.
+// Tune SPAWN_CHANCE, FRAME_DELAY, WIND_CHANCE below. Limits: blocking delay per frame.
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_LEDBackpack.h>
@@ -16,7 +26,11 @@ unsigned long lastWindTime = 0;
 
 void setup() {
   matrix.begin(0x70);
+#if defined(ARDUINO_ARCH_ESP32)
+  randomSeed(esp_random());
+#else
   randomSeed(analogRead(A0));
+#endif
 }
 
 void loop() {
@@ -25,6 +39,17 @@ void loop() {
   updatePhysics();
   drawGrid();
   delay(FRAME_DELAY);
+  if (topRowFull()) {          // pile reached the top: pause, then start over
+    delay(1000);
+    memset(grid, 0, sizeof(grid));
+  }
+}
+
+bool topRowFull() {
+  for (int col = 0; col < 8; col++) {
+    if (!grid[0][col]) return false;
+  }
+  return true;
 }
 
 // ----------------------------
@@ -50,7 +75,10 @@ void updatePhysics() {
 
       if (!grid[row][col]) continue;
 
-      int newCol = col + windDirection;
+      // Wind: while a gust blows, one grain in three drifts diagonally in its direction
+      if (windDirection != 0 && random(3) == 0 && tryDiagonal(row, col, windDirection)) {
+        continue;
+      }
 
       // Try straight down
       if (!grid[row + 1][col]) {

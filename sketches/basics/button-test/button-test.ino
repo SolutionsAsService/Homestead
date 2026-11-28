@@ -1,3 +1,13 @@
+// Button Press OLED Test
+// Shows "Pressed!" or "Release" on a 128x32 SSD1306 OLED (I2C 0x3C) when a button changes
+// state; the button is read with a 20 ms debounce. Serial 115200 reports an OLED failure.
+// Board: ESP32 dev board.
+// Wiring: button between GPIO15 and GND (internal pull-up; GPIO15 is a strapping pin, so
+//   do not hold the button while resetting; GPIO27 or GPIO32 would avoid that);
+//   OLED SDA GPIO21, SCL GPIO22 (default I2C pins).
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306.
+// Nothing to configure. Limits: halts if the OLED is not found.
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -10,7 +20,9 @@
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 const int BUTTON_PIN = 15;          // Use GPIO15 for the button
-bool lastPressed = false;           // Track last button state
+bool lastPressed = false;           // Track last (debounced) button state
+bool rawLast = false;               // last raw reading, for debounce
+unsigned long rawChangedAt = 0;     // when the raw reading last changed
 
 void setup() {
   Serial.begin(115200);
@@ -36,9 +48,14 @@ void setup() {
 }
 
 void loop() {
-  bool pressed = (digitalRead(BUTTON_PIN) == LOW);
+  bool raw = (digitalRead(BUTTON_PIN) == LOW);
+  if (raw != rawLast) {                 // restart the 20 ms debounce timer
+    rawLast = raw;
+    rawChangedAt = millis();
+  }
+  bool pressed = (millis() - rawChangedAt >= 20) ? raw : lastPressed;
 
-  // Only update when the state changes
+  // Only update when the debounced state changes
   if (pressed != lastPressed) {
     display.clearDisplay();
     display.setCursor(0, 8);

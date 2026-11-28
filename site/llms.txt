@@ -9,4 +9,5 @@
 - [Garden](https://homestead.shadw.app/garden): vegetable spacing, depth and days to harvest.
 - [Soil](https://homestead.shadw.app/soil): compost carbon-to-nitrogen ratios from two sources.
 - [Coop](https://homestead.shadw.app/coop): backyard chicken housing figures from two sources.
+- [Kitchen](https://homestead.shadw.app/kitchen): safe cooking temperatures and refrigerator and freezer storage times.
 - [Start](https://homestead.shadw.app/start) and [Review](https://homestead.shadw.app/review): how to use the sketches and what the read-through found.

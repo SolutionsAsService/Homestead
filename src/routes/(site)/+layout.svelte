@@ -3,7 +3,7 @@
   import { NAME, GH } from '$lib/site.js';
   import { SECTIONS } from '$lib/pixel.js';
   let { children } = $props();
-  const nav = [['index', 'Home', '/'], ['code', 'Code', '/code'], ['wood', 'Wood', '/wood'], ['garden', 'Garden', '/garden'], ['soil', 'Soil', '/soil'], ['coop', 'Coop', '/coop']];
+  const nav = [['index', 'Home', '/'], ['code', 'Code', '/code'], ['wood', 'Wood', '/wood'], ['garden', 'Garden', '/garden'], ['soil', 'Soil', '/soil'], ['coop', 'Coop', '/coop'], ['kitchen', 'Kitchen', '/kitchen']];
   const slug = $derived(page.url.pathname.replace(/^\//, '') || 'index');
   const section = $derived(['code', 'sketches', 'start', 'review'].includes(slug) || slug.startsWith('g-') ? 'code' : slug);
   const hue = $derived(SECTIONS[section]?.[1] ?? '#1E6B4A');

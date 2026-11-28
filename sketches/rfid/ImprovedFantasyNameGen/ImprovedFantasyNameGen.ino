@@ -1,3 +1,15 @@
+/*
+  ImprovedFantasyNameGen: RFID two-part fantasy name generator.
+  Each time a card is tapped, shows a random first and last name on two OLED lines
+  for 5 s and prints the card UID to Serial (115200 baud). The name is random;
+  the UID does not influence it.
+  Board: ESP32. No WiFi.
+  Wiring: OLED SSD1306 128x32 I2C 0x3C on SDA GPIO21, SCL GPIO22.
+    RC522: SDA(CS) GPIO5, RST GPIO4, SCK 18, MISO 19, MOSI 23 (default SPI), 3.3V.
+    A0 (unconnected analog pin) seeds the random generator. See ../README.md.
+  Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306, MFRC522.
+  Limits: a card tapped during the 5 s message is ignored.
+*/
 #include <Wire.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
@@ -12,7 +24,7 @@
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 // RFID RC522 settings
-#define RST_PIN 2
+#define RST_PIN 4   // RC522 RST on GPIO4 (GPIO2 is a boot strapping pin)
 #define SS_PIN  5
 MFRC522 mfrc522(SS_PIN, RST_PIN);
 
@@ -45,6 +57,11 @@ String generateFantasyName() {
   return firstName + " " + lastName;
 }
 
+// Show the name for this long without blocking the loop
+const unsigned long SHOW_MS = 5000;
+bool showing = false;
+unsigned long showUntil = 0;
+
 void setup() {
   Serial.begin(115200);
   // Initialize OLED display
@@ -69,6 +86,18 @@ void setup() {
 }
 
 void loop() {
+  // Return to the idle message after SHOW_MS; cards tapped meanwhile are ignored
+  if (showing) {
+    if ((long)(millis() - showUntil) >= 0) {
+      display.clearDisplay();
+      display.setCursor(0, 0);
+      display.print("RFID Fantasy Name Gen Ready");
+      display.display();
+      showing = false;
+    }
+    return;
+  }
+
   // Look for a new RFID card
   if (!mfrc522.PICC_IsNewCardPresent()) {
     return;
@@ -86,6 +115,7 @@ void loop() {
   Serial.print("Card UID:");
   for (byte i = 0; i < mfrc522.uid.size; i++) {
     Serial.print(" ");
+    if (mfrc522.uid.uidByte[i] < 0x10) Serial.print("0");
     Serial.print(mfrc522.uid.uidByte[i], HEX);
   }
   Serial.println();
@@ -94,14 +124,9 @@ void loop() {
   mfrc522.PICC_HaltA();
   mfrc522.PCD_StopCrypto1();
   
-  // Wait 5 seconds for user to read the name
-  delay(5000);
-  
-  // Reset display back to idle message
-  display.clearDisplay();
-  display.setCursor(0, 0);
-  display.print("RFID Fantasy Name Gen Ready");
-  display.display();
+  // Keep the name on screen for SHOW_MS (cleared by the check at the top of loop)
+  showing = true;
+  showUntil = millis() + SHOW_MS;
 }
 
 void displayFantasyName(String name) {

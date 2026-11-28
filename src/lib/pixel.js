@@ -3,9 +3,9 @@ import FONT from './font.json';
 
 export const C = { PCB: '#1E6B4A', PCB_DARK: '#154E36', SILK: '#F6F2E6', PANEL: '#0B0E0C', PIX_Y: '#FFC247', PIX_B: '#5BC8FF', GOLD: '#D9A441', HERO: '#103D2B', WOOD: '#5A3A1E' };
 export const SECTIONS = {
-  code: ['Code', '#1F5FA8'], wood: ['Wood', '#8A5200'], garden: ['Garden', '#1E6B4A'], soil: ['Soil', '#6B3FA0'], coop: ['Coop', '#B3261E']
+  code: ['Code', '#1F5FA8'], wood: ['Wood', '#8A5200'], garden: ['Garden', '#1E6B4A'], soil: ['Soil', '#6B3FA0'], coop: ['Coop', '#B3261E'], kitchen: ['Kitchen', '#0E7490']
 };
-export const UNITS = { code: 'sketches', wood: 'entries', garden: 'crops', soil: 'materials', coop: 'figures' };
+export const UNITS = { code: 'sketches', wood: 'entries', garden: 'entries', soil: 'materials', coop: 'figures', kitchen: 'entries' };
 
 // put text on a bitmap (a Map of "x,y" -> colour key), returns nothing
 export function put(bm, text, x, y, scale, colour) {

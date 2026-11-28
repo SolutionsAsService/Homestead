@@ -1,3 +1,13 @@
+// basic-master: joins Wi-Fi with static IP 192.168.1.100, runs a TCP server on port 5000 that closes every
+// connection, and every 5 s tries to connect to the peers 192.168.1.101 and .102 (300 ms timeout each).
+// Shows "Nodes: N" (itself plus responding peers) on the OLED. Pair with basic-slave on the peers.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x).
+// Hardware: SSD1306 128x32 OLED (optional) on SDA GPIO21, SCL GPIO22.
+// Libraries (Library Manager): "Adafruit GFX Library", "Adafruit SSD1306". WiFi and Wire ship with the core.
+// Configure: copy secrets.example.h to secrets.h (WIFI_SSID, WIFI_PASSWORD); edit local_IP, gateway, subnet and peers[]
+//           in this file if your network is not 192.168.1.x.
+// Limits:   wait for Wi-Fi is 20 s, then the board restarts. No authentication on the TCP port.
+
 /******************************
  * Master Node – Mesh Connection Display
  *
@@ -35,7 +45,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 const char* ssid = WIFI_SSID;
 const char* password = WIFI_PASSWORD;
 
-// Master static IP
+// Master static IP. These addresses assume a 192.168.1.x network: edit them to match your router.
 IPAddress local_IP(192,168,1,100);
 IPAddress gateway(192,168,1,1);
 IPAddress subnet(255,255,255,0);
@@ -52,6 +62,8 @@ const int numPeers = sizeof(peers) / sizeof(peers[0]);
 
 WiFiServer server(5000);
 
+bool displayOk = false;   // false if the OLED did not answer; the node keeps working without it
+
 //-------------------------
 // Timing Variables
 //-------------------------
@@ -65,7 +77,7 @@ int checkConnectedPeers() {
   int count = 0;
   WiFiClient client;
   for (int i = 0; i < numPeers; i++) {
-    if (client.connect(peers[i], 5000)) {  // try connecting on port 5000
+    if (client.connect(peers[i], 5000, 300)) {  // port 5000, 300 ms timeout so an absent peer cannot stall the loop
       count++;
       client.stop();
       delay(20);  // brief pause between connections
@@ -80,6 +92,8 @@ int checkConnectedPeers() {
 void updateDisplay() {
   int peerCount = checkConnectedPeers();
   int totalNodes = 1 + peerCount;  // count self as 1
+  Serial.printf("Nodes: %d\n", totalNodes);
+  if (!displayOk) return;
   display.clearDisplay();
   display.setTextSize(2);
   display.setTextColor(SSD1306_WHITE);
@@ -87,7 +101,10 @@ void updateDisplay() {
   display.print("Nodes: ");
   display.println(totalNodes);
   display.setTextSize(1);
-  display.println("RFID ready");
+  display.print("Peers: ");
+  display.print(peerCount);
+  display.print("/");
+  display.println(numPeers);
   display.display();
 }
 
@@ -100,15 +117,19 @@ void setup() {
   
   // Initialize I²C for OLED on GPIO21 (SDA) and GPIO22 (SCL)
   Wire.begin(21, 22);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
-    Serial.println("OLED initialization failed");
-    while (true);
+  displayOk = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (!displayOk) {
+    Serial.println("OLED initialization failed; continuing without display");
+  } else {
+    display.clearDisplay();
+    display.display();
   }
-  display.clearDisplay();
-  display.display();
   
   // Configure WiFi with static IP and connect
-  WiFi.config(local_IP, gateway, subnet);
+  WiFi.mode(WIFI_STA);
+  if (!WiFi.config(local_IP, gateway, subnet)) {
+    Serial.println("WiFi.config failed: static IP not applied");
+  }
   WiFi.begin(ssid, password);
   Serial.print("Connecting to WiFi");
   unsigned long _wifiStart = millis();   // give up after 20 s instead of waiting forever
@@ -146,11 +167,18 @@ void loop() {
     lastDisplayUpdate = now;
   }
   
-  // Accept incoming TCP connections and ignore data (for mesh communication)
+  // Accept incoming TCP connections and close them at once (peers only test that connect works);
+  // nothing is read, so a silent client cannot block the loop.
   WiFiClient client = server.available();
   if (client) {
-    client.readStringUntil('\n');  // read and ignore
     client.stop();
+  }
+
+  // If Wi-Fi drops, retry every 10 s without blocking
+  static unsigned long lastReconnect = 0;
+  if (WiFi.status() != WL_CONNECTED && now - lastReconnect > 10000) {
+    lastReconnect = now;
+    WiFi.reconnect();
   }
   
   delay(10);

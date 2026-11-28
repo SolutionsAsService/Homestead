@@ -12,6 +12,9 @@
     {#if s.needs_wifi}{#if s.uses_secrets}<a class="tag tag-link" href="/start#secrets">Wi-Fi + secrets.h</a>{:else}<span class="tag">Wi-Fi</span>{/if}{/if}
   </div>
   <p class="purpose">{s.purpose}</p>
+  {#if s.changes?.length}
+    <details class="issues"><summary>What changed in this sketch ({s.changes.length})</summary><ul class="chg">{#each s.changes as c}<li>{c}</li>{/each}</ul></details>
+  {/if}
   <ul class="chips" aria-label="Hardware">{#each s.hardware ?? [] as h}<li>{h}</li>{/each}</ul>
   <p class="libs"><strong>Libraries:</strong> {(s.libraries ?? []).join(', ') || 'none'}</p>
   {#if s.pins}<p class="pins"><strong>Pins:</strong> {s.pins}</p>{/if}

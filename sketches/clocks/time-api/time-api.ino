@@ -1,3 +1,15 @@
+/*
+  NTP daily task scheduler (serial only, no display)
+  Board: ESP32 (the include guard also allows ESP8266). No extra hardware or pins.
+  Connects to Wi-Fi, syncs NTP (pool.ntp.org, time.nist.gov), prints the local time every
+  second and calls dailyTask() once a day at 16:05 local time. dailyTask() is an empty
+  placeholder: put your own code there. Re-syncs NTP every 30 minutes.
+  Libraries: none beyond the board core (WiFi, time.h).
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD; set `timezone` (POSIX TZ) for your
+  location. It is Europe/Lisbon here; the other sketches use Mountain time
+  ("MST7MDT,M3.2.0,M11.1.0").
+  Limits: restarts if Wi-Fi does not connect in 20 s; NTP wait is bounded to 10 s.
+*/
 /*  
   Rui Santos & Sara Santos - Random Nerd Tutorials
   https://RandomNerdTutorials.com/esp32-esp8266-run-daily-task/
@@ -28,23 +40,30 @@ const int taskMinute = 5;  // 5 minutes
 int lastRunDay = -1;
 
 unsigned long lastNTPUpdate = 0; // Timestamp for the last NTP sync
-const unsigned long ntpSyncInterval = 30 * 60 * 1000; // Sync every 30 minutes (in ms)
+const unsigned long ntpSyncInterval = 30UL * 60UL * 1000UL; // Sync every 30 minutes (in ms)
+
+void dailyTask();   // defined below
 
 void syncTime() {
   Serial.print("Synchronizing time with NTP server...");
   configTime(0, 0, "pool.ntp.org", "time.nist.gov"); // UTC offset set to 0
   time_t now = time(nullptr);
-  while (now < 24 * 3600) { // Wait until time is valid
+  unsigned long start = millis();
+  while (now < 24 * 3600 && millis() - start < 10000) { // Wait until time is valid, at most 10 s
     delay(100);
     now = time(nullptr);
   }
-  Serial.println(" Time synchronized!");
+  if (now < 24 * 3600) {
+    Serial.println(" no NTP reply, will retry in 1 minute");
+    lastNTPUpdate = millis() - ntpSyncInterval + 60000UL;   // make the next re-sync due in 60 s
+  } else {
+    Serial.println(" Time synchronized!");
+    lastNTPUpdate = millis();
+  }
   
   // Set timezone
   setenv("TZ", timezone, 1);
   tzset();
-
-  lastNTPUpdate = millis(); // Record the time of the last sync
 }
 
 void setup() {
@@ -74,6 +93,12 @@ void loop() {
   time_t now = time(nullptr);
   struct tm timeinfo;
   localtime_r(&now, &timeinfo);
+
+  if (now < 24 * 3600) {   // time not set yet: do not run the task on 1970 dates
+    if (millis() - lastNTPUpdate > ntpSyncInterval) syncTime();
+    delay(1000);
+    return;
+  }
 
   // Current time and date
   Serial.printf("Current time: %02d:%02d:%02d, Date: %04d-%02d-%02d\n",

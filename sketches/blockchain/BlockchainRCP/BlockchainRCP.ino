@@ -1,3 +1,16 @@
+/*
+  BlockchainRCP: RFID tag log on an OLED (a plain list, NOT a real blockchain:
+  there are no hashes or links between entries, and the list is lost on reset).
+  Each scanned RC522 tag UID is appended as a numbered entry; the OLED scrolls
+  through the most recent MAX_BLOCKS entries (older ones are dropped) and jumps
+  to the newest entry after each scan. A green LED lights for 2 s per scan.
+  Board: ESP32. No WiFi.
+  Wiring: OLED SSD1306 128x32 I2C 0x3C on SDA GPIO21, SCL GPIO22.
+    RC522 SDA(CS) GPIO5, RST GPIO4, SCK 18, MISO 19, MOSI 23 (default SPI), 3.3V.
+    RGB LED (common cathode, add resistors) R GPIO25, G GPIO26, B GPIO27.
+  Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306, MFRC522.
+  Limits: the UID is only logged, never checked; a UID can be cloned.
+*/
 #include <SPI.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -14,42 +27,62 @@
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
-// RFID RC522 settings
+// RFID RC522 settings (RST moved off GPIO2, a boot strapping pin)
 #define RFID_SS_PIN 5   // SDA (CS)
-#define RFID_RST_PIN 2  // RST
+#define RFID_RST_PIN 4  // RST
 MFRC522 mfrc522(RFID_SS_PIN, RFID_RST_PIN);
 
-// Keyes RGB LED settings (GPIO 12, 13, 14)
-#define LED_RED_PIN   12
-#define LED_GREEN_PIN 13
-#define LED_BLUE_PIN  14
+// Keyes RGB LED settings (moved off GPIO12, a boot strapping pin)
+#define LED_RED_PIN   25
+#define LED_GREEN_PIN 26
+#define LED_BLUE_PIN  27
 
-// Blockchain variables
-String blockchain = "[\"Genesis Block\"]";
-int blockCount = 1;  // Genesis counts as block 1
+// Tag log: only the newest MAX_BLOCKS entries are kept, so memory stays bounded
+#define MAX_BLOCKS 12
+String blocks[MAX_BLOCKS];  // tag UIDs, oldest first
+int blockLen = 0;           // entries stored
+int firstBlockNo = 1;       // number of blocks[0]; entry 1 is the Genesis block
 
 // Variables for scrolling text on OLED
-String scrollLines[50]; // Array to hold wrapped lines (max 50 lines)
+#define MAX_SCROLL_LINES 50
+String scrollLines[MAX_SCROLL_LINES]; // wrapped lines (title + entries)
 int totalScrollLines = 0;  // Number of lines stored
 int scrollOffset = 0;      // Current scroll offset
 unsigned long lastScrollTime = 0;
 const unsigned long scrollInterval = 2000; // scroll update every 2 seconds
 const int visibleLines = 4;  // With 32px height and text size 1, we have 4 lines
+const int lineChars = 21;    // 21 chars * 6 px = 126 px, fits 128 px at x = 0
 
-// Wraps a given message into lines of up to 'maxWidth' characters and stores them along with title lines.
-void updateScrollLines(String title, String message) {
+// Non-blocking scan feedback: 0 idle, 1 showing the scanned tag, 2 LED on
+int phase = 0;
+unsigned long phaseUntil = 0;
+String pendingTag = "";
+
+void pushBlock(const String& tag) {
+  if (blockLen == MAX_BLOCKS) {          // drop the oldest entry
+    for (int i = 0; i < MAX_BLOCKS - 1; i++) blocks[i] = blocks[i + 1];
+    blockLen--;
+    firstBlockNo++;
+  }
+  blocks[blockLen++] = tag;
+}
+
+// Rebuilds the wrapped display lines from the stored entries.
+void updateScrollLines() {
   int index = 0;
-  scrollLines[index++] = title;
-  scrollLines[index++] = "------------------";
-  
-  int maxWidth = 21; // Approx. characters per line
-  int start = 0;
-  while (start < message.length() && index < 50) {
-    scrollLines[index++] = message.substring(start, (int)min((unsigned int)(start + maxWidth), message.length()));
-    start += maxWidth;
+  scrollLines[index++] = "Tag log (" + String(firstBlockNo + blockLen - 1) + " blocks)";
+  scrollLines[index++] = "---------------------";
+  for (int b = 0; b < blockLen; b++) {
+    String line = "#" + String(firstBlockNo + b) + " " + blocks[b];
+    for (int start = 0; start < (int)line.length() && index < MAX_SCROLL_LINES; start += lineChars) {
+      int end = start + lineChars;
+      if (end > (int)line.length()) end = line.length();
+      scrollLines[index++] = line.substring(start, end);
+    }
   }
   totalScrollLines = index;
-  scrollOffset = 0;
+  // Jump to the end so the newest entries are visible
+  scrollOffset = (totalScrollLines > visibleLines) ? totalScrollLines - visibleLines : 0;
 }
 
 // Displays a "page" (visibleLines lines) from the scrollLines array, starting at scrollOffset.
@@ -57,8 +90,8 @@ void displayScrollPage() {
   display.clearDisplay();
   display.setTextSize(1);
   display.setTextColor(SSD1306_WHITE);
-  display.setCursor(4, 4);
-  
+  display.setCursor(0, 0);   // 4 lines of 8 px fill the 32 px height exactly
+
   for (int i = 0; i < visibleLines; i++) {
     int lineIndex = scrollOffset + i;
     if (lineIndex < totalScrollLines) {
@@ -68,17 +101,14 @@ void displayScrollPage() {
   display.display();
 }
 
-// Adds a new block to the blockchain and updates the scrollLines for display.
-void addBlock(String tagID) {
-  blockCount++;
-  String newBlock = "Block " + String(blockCount) + ": " + tagID;
-  // Append new block into our blockchain string (JSON-like format)
-  blockchain = blockchain.substring(0, blockchain.length() - 1) + ",\"" + newBlock + "\"]";
-  updateScrollLines("Blockchain Updated", blockchain);
+// Adds a new block to the log and updates the display lines.
+void addBlock(const String& tagID) {
+  pushBlock(tagID);
+  updateScrollLines();
   displayScrollPage();
 }
 
-// Checks for RFID tag scans and processes them.
+// Checks for RFID tag scans and starts the (non-blocking) feedback sequence.
 void checkRFID() {
   if (mfrc522.PICC_IsNewCardPresent() && mfrc522.PICC_ReadCardSerial()) {
     String tagID = "";
@@ -88,29 +118,40 @@ void checkRFID() {
       tagID += String(mfrc522.uid.uidByte[i], HEX);
     }
     tagID.toUpperCase();
-    
+
+    // Halt RFID processing for this card right away
+    mfrc522.PICC_HaltA();
+    mfrc522.PCD_StopCrypto1();
+
     // Immediately display the scanned tag
     display.clearDisplay();
     display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
-    display.setCursor(2,2);
+    display.setCursor(0, 0);
     display.println("RFID Scanned:");
     display.println("Tag: " + tagID);
     display.display();
-    delay(1000);
-    
-    // Add the scanned tag to the blockchain
-    addBlock(tagID);
-    
-    // Light up the LED green to indicate success (green on LED_GREEN_PIN)
+
+    pendingTag = tagID;
+    phase = 1;
+    phaseUntil = millis() + 1000;   // show the tag for 1 s, then log it
+  }
+}
+
+// Advances the scan feedback without blocking the loop.
+void updatePhase() {
+  if (phase == 1 && (long)(millis() - phaseUntil) >= 0) {
+    addBlock(pendingTag);
+    // Light up the LED green to indicate success
     digitalWrite(LED_RED_PIN, LOW);
     digitalWrite(LED_GREEN_PIN, HIGH);
     digitalWrite(LED_BLUE_PIN, LOW);
-    delay(2000);  // Hold the green light for 2 seconds
+    phase = 2;
+    phaseUntil = millis() + 2000;   // hold the green light for 2 s
+    lastScrollTime = millis();
+  } else if (phase == 2 && (long)(millis() - phaseUntil) >= 0) {
     digitalWrite(LED_GREEN_PIN, LOW);
-    
-    // Halt RFID processing for this card
-    mfrc522.PICC_HaltA();
+    phase = 0;
   }
 }
 
@@ -129,7 +170,7 @@ void setup() {
   Wire.begin(OLED_SDA, OLED_SCL);
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
     Serial.println("OLED allocation failed");
-    while (true);
+    while (true) delay(1000);
   }
   display.clearDisplay();
   display.display();
@@ -138,18 +179,25 @@ void setup() {
   SPI.begin();
   mfrc522.PCD_Init();
 
-  // Set up initial blockchain display
-  updateScrollLines("Blockchain", blockchain);
+  // Set up initial log display with the Genesis entry
+  pushBlock("Genesis Block");
+  updateScrollLines();
+  scrollOffset = 0;
   displayScrollPage();
   lastScrollTime = millis();
 }
 
 void loop() {
+  updatePhase();
+
+  // Only scan and scroll while no scan feedback is on screen
+  if (phase != 0) return;
+
   // Check for RFID scans
   checkRFID();
 
   // Update scroll offset if enough time has passed
-  if (millis() - lastScrollTime > scrollInterval) {
+  if (phase == 0 && millis() - lastScrollTime > scrollInterval) {
     // Only scroll if total lines exceed the visible lines
     if (totalScrollLines > visibleLines) {
       scrollOffset++;

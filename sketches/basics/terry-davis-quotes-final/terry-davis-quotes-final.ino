@@ -1,3 +1,13 @@
+// Scrolling Terry Davis Quotes
+// Picks a random hard-coded line attributed to Terry Davis and scrolls it right to left
+// across a 128x32 SSD1306 OLED, with a 1 s pause between lines, forever. Scrolling is
+// timed with millis(), not blocking delay().
+// Board: ESP32 dev board (uses esp_random()).
+// Wiring: OLED at I2C 0x3C, SDA GPIO21, SCL GPIO22.
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306.
+// Nothing to configure. Limits: the lines are unsourced and unverified; halts if the
+//   OLED is not found.
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -11,13 +21,12 @@
 // Create the OLED display object
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
-// Array of Terry Davis–inspired single-line quotes
+// Lines ATTRIBUTED to Terry Davis. None is sourced here, so treat them as unverified
+// paraphrases from memory, not exact quotes. Two lines that looked invented were removed.
 const char* quotes[] = {
-  "Its good to be king, wait, maybe - I think maybe I'm just a bizarre person who walks back and forth, whatever.",
+  "It's good to be king, wait, maybe - I think maybe I'm just a bizarre person who walks back and forth, whatever.",
   "I think teeth remind us of mortality.",
-  "I am the temple. I walk back and forth.",
-  "TempleOS is divine; every line is blessed.",
-  "Programming is sacred - walking the line."
+  "I am the temple. I walk back and forth."
 };
 const int numQuotes = sizeof(quotes) / sizeof(quotes[0]);
 
@@ -42,42 +51,51 @@ void setup() {
   display.setTextSize(1);           // Small text for one-line display
   display.setTextWrap(false);       // Disable automatic text wrapping
   
-  // Seed random number generator using an unconnected analog pin
-  randomSeed(analogRead(0));
+  // Seed from the ESP32 hardware RNG (analogRead(0) is a strapping pin, near-constant)
+  randomSeed(esp_random());
 }
 
-void loop() {
-  // Randomly select one quote and scroll it once
-  int index = random(numQuotes);
-  scrollText(quotes[index]);
-  delay(1000); // Pause 1 second between quotes
-}
+// Non-blocking scroller state: loop() advances one step every scrollDelay ms.
+const char* currentText = nullptr;
+int scrollX = 0;
+int scrollY = 0;
+int scrollWidth = 0;
+bool scrolling = false;
+unsigned long lastStep = 0;
+unsigned long pauseUntil = 0;   // when the pause between quotes ends
 
-// Function to scroll a text string from right to left across the OLED once
-void scrollText(const char* text) {
-  display.clearDisplay();
-  
-  // Get text bounds without wrapping
+void startScroll(const char* text) {
   int16_t x1, y1;
   uint16_t textWidth, textHeight;
   display.getTextBounds(text, 0, 0, &x1, &y1, &textWidth, &textHeight);
-  
-  // Start the text off-screen to the right
-  int x = SCREEN_WIDTH;
-  // Center text vertically on a 32-pixel-high screen
-  int y = (SCREEN_HEIGHT - textHeight) / 2;
-  
-  // Scroll text until it is completely off the left side
-  while (x > -((int)textWidth)) {
-    display.clearDisplay();
-    display.setCursor(x, y);
-    display.print(text);
-    display.display();
-    delay(scrollDelay);
-    x -= scrollSpeed;
+  currentText = text;
+  scrollWidth = (int)textWidth;
+  scrollX = SCREEN_WIDTH;                           // start off-screen to the right
+  scrollY = (SCREEN_HEIGHT - (int)textHeight) / 2;  // centre vertically
+  scrolling = true;
+  lastStep = millis();
+}
+
+void loop() {
+  unsigned long now = millis();
+  if (!scrolling) {
+    if ((long)(now - pauseUntil) < 0) return;       // still pausing between quotes
+    startScroll(quotes[random(numQuotes)]);
+    return;
   }
-  
-  // Clear display at the end of scrolling so no ghost remains
+  if (now - lastStep < (unsigned long)scrollDelay) return;
+  lastStep = now;
+
   display.clearDisplay();
+  display.setCursor(scrollX, scrollY);
+  display.print(currentText);
   display.display();
+  scrollX -= scrollSpeed;
+
+  if (scrollX <= -scrollWidth) {                    // fully off the left side
+    display.clearDisplay();
+    display.display();
+    scrolling = false;
+    pauseUntil = millis() + 1000;                   // 1 s between quotes
+  }
 }

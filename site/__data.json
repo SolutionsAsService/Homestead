@@ -1,1 +1,1 @@
-{"type":"data","nodes":[{"type":"data","data":[null],"uses":{},"slash":"never"},null,{"type":"data","data":[{"counts":1,"nSealers":7,"nFirewood":8},{"code":2,"wood":3,"garden":4,"soil":5,"coop":6},54,24,45,26,17,6,18],"uses":{}}]}
+{"type":"data","nodes":[{"type":"data","data":[null],"uses":{},"slash":"never"},null,{"type":"data","data":[{"counts":1,"nSealers":8,"nFirewood":9},{"code":2,"wood":3,"garden":4,"soil":5,"coop":6,"kitchen":7},54,24,126,26,17,64,6,18],"uses":{}}]}

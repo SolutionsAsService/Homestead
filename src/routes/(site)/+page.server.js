@@ -6,9 +6,10 @@ export function load() {
     counts: {
       code: cat.length,
       wood: data.sealers.items.length + data.firewood.items.length,
-      garden: data.vegetables.items.length,
+      garden: data.vegetables.items.length + data.germination.items.length + data.seeds.items.length + data.orchard.items.length,
       soil: data.compost.items.length,
-      coop: data.chickens.items.length
+      coop: data.chickens.items.length,
+      kitchen: data.safeTemps.items.length + data.storage.items.length
     },
     nSealers: data.sealers.items.length,
     nFirewood: data.firewood.items.length

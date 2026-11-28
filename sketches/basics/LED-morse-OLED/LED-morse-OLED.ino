@@ -1,3 +1,14 @@
+// Morse LED With OLED Text
+// Blinks "I LOVE YOU JAIME ALWAYS AND FOREVER" in Morse on an LED (1 unit = 500 ms)
+// and shows the current word and letter on a 128x32 SSD1306 OLED. Repeats forever.
+// Board: ESP32 dev board.
+// Wiring: LED on GPIO2 (many devkits have an onboard LED there; GPIO2 is a strapping
+//   pin, so on a board without one use an external LED + resistor and check the pin);
+//   OLED SSD1306 128x32 at I2C 0x3C: SDA GPIO21, SCL GPIO22.
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit SSD1306. (Wire is built in.)
+// Nothing to configure. Limits: only A-Z and 0-9 are encoded; the sketch uses blocking
+//   delay() so it cannot react to anything else; it halts if the OLED is not found.
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -116,6 +127,10 @@ void loop() {
       // 2) blink it in Morse
       sendMorseChar(c);
     }
+
+    // blank the display during the word gap (the last letter would otherwise stay up)
+    display.clearDisplay();
+    display.display();
 
     // inter‑word gap: want 7 units total.
     // Since last sendMorseChar added 3 units letter‑gap,

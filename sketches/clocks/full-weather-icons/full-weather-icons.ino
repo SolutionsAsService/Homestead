@@ -1,3 +1,10 @@
+/*
+  Weather icon preview sheet (no network)
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Draws nine hand-coded weather icons (OpenWeatherMap codes 01d to 50d) in two rows to
+  check how they look on the display. Libraries (Library Manager): Adafruit SSD1306,
+  Adafruit GFX Library. Nothing to configure.
+*/
 // Test Sketch that displays all weather icons
 
 #include <Arduino.h>
@@ -125,7 +132,7 @@ if (ic.startsWith("01")) {
   // Jagged Z-bolt
   display.drawLine(x + 5, y + 4, x + 3, y + 7, SSD1306_WHITE);
   display.drawLine(x + 3, y + 7, x + 6, y + 9, SSD1306_WHITE);
-  display.drawLine(x + 6, y + 9, x + 4, y + 12, SSD1306_WHITE);
+  display.drawLine(x + 6, y + 9, x + 4, y + 11, SSD1306_WHITE);   // y+11: y+12 fell off the bottom row of the display
 }
 
   else if (ic.startsWith("13")) {

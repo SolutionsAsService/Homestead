@@ -1,17 +1,14 @@
 /*
-  Clock Display on AE BTG 091OLEDW 128x32 OLED
-  (I2C interface using default pins: SDA=21, SCL=22)
-  US Mountain Time (MST7MDT)
-  
-  This code connects to Wi-Fi, syncs time via NTP,
-  then continuously displays the current time and date
-  on both the Serial Monitor and the OLED display.
-  
-  Required libraries:
-    - Adafruit SSD1306
-    - Adafruit GFX Library
+  NTP OLED clock
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C address 0x3C, SDA GPIO21, SCL GPIO22.
+  Connects to Wi-Fi, syncs time over NTP (pool.ntp.org, time.nist.gov) and shows
+  time and date on the OLED and the Serial Monitor every second. US Mountain Time
+  with daylight saving. Re-syncs every 30 minutes.
+  Libraries (Library Manager): Adafruit SSD1306, Adafruit GFX Library.
+  Configure: copy secrets.example.h to secrets.h and set WIFI_SSID, WIFI_PASSWORD.
+  Limits: if Wi-Fi does not connect in 20 s the board restarts; if NTP does not
+  answer in 10 s the OLED shows "No time" and retries after a minute.
 */
-
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
@@ -35,7 +32,7 @@ const char* ssid     = WIFI_SSID;
 const char* password = WIFI_PASSWORD;
 
 // US Mountain Time zone (POSIX format for MST/MDT)
-const char* timezone = "MST7MDT";
+const char* timezone = "MST7MDT,M3.2.0,M11.1.0";   // with explicit US DST rule
 
 // NTP sync interval (in milliseconds) - 30 minutes
 const unsigned long ntpSyncInterval = 30UL * 60UL * 1000UL;
@@ -48,17 +45,23 @@ void syncTime() {
   
   time_t now = time(nullptr);
   // Wait for a valid time (at least 24 hours from epoch)
-  while (now < 24 * 3600) {
+  unsigned long start = millis();
+  while (now < 24 * 3600 && millis() - start < 10000) {   // bounded wait (10 s)
     delay(100);
     now = time(nullptr);
   }
-  Serial.println(" Time synchronized!");
+  if (now < 24 * 3600) {
+    Serial.println(" no NTP reply, will retry in 1 minute");
+    // Make the next re-sync due in 60 s
+    lastNTPUpdate = millis() - ntpSyncInterval + 60000UL;
+  } else {
+    Serial.println(" Time synchronized!");
+    lastNTPUpdate = millis();
+  }
   
   // Set timezone and update runtime environment
   setenv("TZ", timezone, 1);
   tzset();
-  
-  lastNTPUpdate = millis();
 }
 
 void setup() {
@@ -98,6 +101,17 @@ void setup() {
 
 void loop() {
   time_t now = time(nullptr);
+  if (now < 24 * 3600) {   // time not set yet: show a message and retry the sync
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(30, 12);
+    display.print("No time");
+    display.display();
+    if (millis() - lastNTPUpdate > ntpSyncInterval) syncTime();   // retry once a minute
+    delay(1000);
+    return;
+  }
   struct tm timeinfo;
   localtime_r(&now, &timeinfo);
   

@@ -16,40 +16,65 @@
    "Adafruit_SSD1306",
    "MFRC522"
   ],
-  "pins": "RFID SS 5, RST 2 (SPI default 18/19/23); LED 12, 13, 14; I2C SDA 21, SCL 22",
+  "pins": "RFID SS 5, RST 4 (SPI default 18/19/23); LED 25, 26, 27; I2C SDA 21, SCL 22",
   "needs_wifi": false,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
-   {
-    "line": 76,
-    "severity": "bug",
-    "what": "The blockchain String only grows and the display keeps only 50 lines x 21 chars (line 32, 47), so after about 40 scans new blocks are appended beyond what is shown and the OLED never shows them; the String also grows heap use without bound and is lost on reset.",
-    "fix": "Show the last N blocks (scroll to the end) and cap or rotate the stored history; persist to NVS if needed."
-   },
    {
     "line": 60,
     "severity": "bug",
-    "what": "Four text lines start at y=4 on a 32 px display, so the last line is clipped, and 21 characters at x=4 is 130 px, wider than 128, so full lines wrap and scramble the layout.",
-    "fix": "Start at y=0 with 3 lines or use x=0 and maxWidth 20."
+    "what": "The blockchain String only grows and the display keeps only 50 lines x 21 chars (line 32, 47), so after about 40 scans new blocks are appended beyond what is shown and the OLED never shows them; the String also grows heap use without bound and is lost on reset.",
+    "fix": "Show the last N blocks (scroll to the end) and cap or rotate the stored history; persist to NVS if needed.",
+    "fixed": true,
+    "note": "Only the newest 12 entries are kept (older dropped), and the display jumps to the end after each scan; String growth is bounded."
    },
    {
-    "line": 24,
+    "line": 103,
+    "severity": "bug",
+    "what": "Four text lines start at y=4 on a 32 px display, so the last line is clipped, and 21 characters at x=4 is 130 px, wider than 128, so full lines wrap and scramble the layout.",
+    "fix": "Start at y=0 with 3 lines or use x=0 and maxWidth 20.",
+    "fixed": true,
+    "note": "Text now starts at x=0,y=0 with 4 lines of 21 characters."
+   },
+   {
+    "line": 22,
     "severity": "risk",
     "what": "GPIO12 is a boot strapping pin (flash voltage); an LED or driver that pulls it high at reset can stop the ESP32 booting. GPIO2 (RFID RST) is also a strapping pin.",
-    "fix": "Move the LED to a non-strapping GPIO such as 25-27 and RST to another pin."
+    "fix": "Move the LED to a non-strapping GPIO such as 25-27 and RST to another pin.",
+    "fixed": true,
+    "note": "LED moved to GPIO25/26/27 and RST to GPIO4."
    },
    {
     "line": 28,
     "severity": "style",
     "what": "It is not a blockchain: no hashes or links between blocks, only a list of strings.",
-    "fix": "Rename, or add a SHA-256 hash of the previous block to each entry."
+    "fix": "Rename, or add a SHA-256 hash of the previous block to each entry.",
+    "fixed": false,
+    "note": "Not a blockchain: the header and title now say it is a plain tag log; no hashing added (would need mbedtls)."
    },
    {
-    "line": 100,
+    "line": 122,
     "severity": "risk",
     "what": "delay(1000)+delay(2000) inside checkRFID() blocks the loop for 3 s per scan, so scrolling and further reads stop meanwhile.",
-    "fix": "Use millis()-based timing for the LED and message."
+    "fix": "Use millis()-based timing for the LED and message.",
+    "fixed": true,
+    "note": "Scan feedback is a millis() state machine; no blocking delays remain."
+   },
+   {
+    "line": 1,
+    "severity": "style",
+    "what": "The log is lost on reset and has no hashes, so it is not tamper-evident.",
+    "fix": "Persist to NVS and chain entries with SHA-256 if a real chain is wanted."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Bounded log of the newest 12 entries, auto-scroll to newest",
+   "Text layout fixed (x=0, y=0, 21 chars)",
+   "RST GPIO2->GPIO4, LED GPIO12/13/14 -> 25/26/27",
+   "Non-blocking scan feedback with millis()",
+   "PICC_HaltA + StopCrypto1 immediately after the read",
+   "Header comment block"
   ]
  }
 ]

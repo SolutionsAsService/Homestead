@@ -1,7 +1,19 @@
+/*
+  Weather clock with moon phase
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Line 1 12 h time and date (NTP, US Mountain Time with DST), line 2 Taos temperature (C
+  converted to F) and humidity with a weather icon, line 3 description, line 4 wind (m/s)
+  and the moon phase name with a moon icon (phase computed from the date, no network).
+  Weather from OpenWeatherMap (HTTPS, every 10 min). Wi-Fi is re-joined if it drops.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY.
+  Limits: HTTPS uses setInsecure() (encrypted, server certificate not verified).
+*/
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <Adafruit_GFX.h>
@@ -15,7 +27,7 @@ const char* city      = "Taos";
 const char* country   = "US";
 const char* owmApiKey = OWM_API_KEY;
 const char* ntpServer = "pool.ntp.org";
-const char* timezone  = "MST7MDT";
+const char* timezone  = "MST7MDT,M3.2.0,M11.1.0";   // Mountain time with US DST rule
 
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL;
@@ -42,6 +54,7 @@ int moonPhase = 0;
 // —— Prototypes —— //
 void connectWiFi();
 bool syncTime();
+void ensureWiFi();
 void fetchWeather();
 void drawDisplay();
 int calcMoonPhase(int y, int m, int d);
@@ -69,6 +82,7 @@ void setup() {
 }
 
 void loop() {
+  ensureWiFi();
   unsigned long now = millis();
   if (now - lastNTP > NTP_INTERVAL) syncTime();
   if (now - lastWeather > WEATHER_INTERVAL) fetchWeather();
@@ -92,38 +106,64 @@ void connectWiFi() {
   }
 }
 
+// Re-join Wi-Fi if the link dropped (tried at most every 15 s)
+void ensureWiFi() {
+  static unsigned long lastTry = 0;
+  if (WiFi.status() == WL_CONNECTED) return;
+  if (millis() - lastTry < 15000UL) return;
+  lastTry = millis();
+  Serial.println("Wi-Fi down, reconnecting");
+  WiFi.disconnect();
+  WiFi.begin(ssid, password);
+}
+
 bool syncTime() {
-  configTzTime(timezone, ntpServer);
-  struct tm tm;
-  if (getLocalTime(&tm, 2000)) {
-    lastNTP = millis();
-    return true;
+  static bool started = false;
+  if (!started) {                 // start SNTP once; the core keeps re-syncing by itself
+    configTzTime(timezone, ntpServer);
+    started = true;
   }
-  return false;
+  struct tm tm;
+  bool ok = getLocalTime(&tm, 10000);   // wait up to 10 s for the first answer
+  // On failure check again in 1 minute instead of on every loop pass
+  lastNTP = ok ? millis() : millis() - NTP_INTERVAL + 60000UL;
+  return ok;
 }
 
 void fetchWeather() {
-  if (WiFi.status() != WL_CONNECTED) return;
+  if (WiFi.status() != WL_CONNECTED) {
+    lastWeather = millis() - WEATHER_INTERVAL + 30000UL;   // no Wi-Fi: retry in 30 s
+    return;
+  }
+  bool ok = false;
+  WiFiClientSecure client;
+  client.setInsecure();   // key is encrypted; server certificate not verified
   HTTPClient http;
-  String url = String("http://api.openweathermap.org/data/2.5/weather?q=") +
+  http.setTimeout(8000);
+  String url = String("https://api.openweathermap.org/data/2.5/weather?q=") +
                city + "," + country + "&units=metric&appid=" + owmApiKey;
-  http.begin(url);
+  http.begin(client, url);
   int code = http.GET();
   if (code == HTTP_CODE_OK) {
-    DynamicJsonDocument doc(1024);
-    deserializeJson(doc, http.getString());
-    tempC       = doc["main"]["temp"].as<float>();
-    tempF       = tempC * 9.0 / 5.0 + 32.0;
-    humidity    = doc["main"]["humidity"].as<int>();
-    windSpeed   = doc["wind"]["speed"].as<float>();
-    weatherDesc = String((const char*)doc["weather"][0]["description"]).substring(0, 16);
-    iconCode    = doc["weather"][0]["icon"].as<const char*>();
-    Serial.println("Weather OK");
+    DynamicJsonDocument doc(4096);
+    DeserializationError err = deserializeJson(doc, http.getString());
+    if (!err) {
+      tempC       = doc["main"]["temp"].as<float>();
+      tempF       = tempC * 9.0 / 5.0 + 32.0;
+      humidity    = doc["main"]["humidity"].as<int>();
+      windSpeed   = doc["wind"]["speed"].as<float>();
+      weatherDesc = String(doc["weather"][0]["description"] | "").substring(0, 16);
+      iconCode    = String(doc["weather"][0]["icon"] | "");
+      Serial.println("Weather OK");
+      ok = true;
+    } else {
+      Serial.printf("Weather JSON error: %s\n", err.c_str());
+    }
   } else {
     Serial.printf("Weather HTTP %d\n", code);
   }
   http.end();
-  lastWeather = millis();
+  lastWeather = ok ? millis() : millis() - WEATHER_INTERVAL + 30000UL;   // failure: retry in 30 s
 }
 
 void drawDisplay() {

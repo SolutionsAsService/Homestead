@@ -1,3 +1,10 @@
+// basic-WiFi-connect: joins Wi-Fi in station mode, then prints the RSSI (signal strength) to Serial every second.
+// Board:    ESP32 (the include says to use <ESP8266WiFi.h> instead on an ESP8266; only ESP32 is assumed here).
+// Hardware: none. Serial monitor at 115200 baud.
+// Libraries: none to install (WiFi ships with the core).
+// Configure: copy secrets.example.h to secrets.h and set WIFI_SSID and WIFI_PASSWORD.
+// Limits:   waits 20 s for Wi-Fi, then restarts the board and tries again.
+
 #include <WiFi.h>  // Use <ESP8266WiFi.h> if using an ESP8266 board
 #include "secrets.h"   // copy secrets.example.h to secrets.h and fill it in (not committed)
 

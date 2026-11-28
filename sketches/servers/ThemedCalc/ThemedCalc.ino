@@ -1,3 +1,13 @@
+// ThemedCalc: CalcServer plus a light/dark checkbox (class "dark" on body, saved in the browser's localStorage).
+// GET / serves the page; GET /calculate?num1=&op=&num2= returns JSON ({"equation","result"} or {"error"} with HTTP 400).
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x).
+// Hardware: SSD1306 128x32 OLED (optional: the calculator runs without it).
+// Wiring:   OLED SDA -> GPIO21, SCL -> GPIO22 (I2C address 0x3C).
+// Libraries (Library Manager): "Adafruit GFX Library", "Adafruit SSD1306". WiFi, WebServer and Wire ship with the ESP32 core.
+// Configure: copy secrets.example.h to secrets.h and set WIFI_SSID and WIFI_PASSWORD.
+// Limits:   numbers are parsed as doubles and printed with 10 significant digits. Wi-Fi wait is 20 s, then the board restarts.
+//           No authentication: trusted network only.
+
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Wire.h>
@@ -22,6 +32,8 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 // Create a web server on port 80
 WebServer server(80);
 
+bool displayOk = false;   // false if the OLED did not answer; the calculator does not need it
+
 // Serve the calculator page
 void handleRoot() {
   String html = "<!DOCTYPE html><html><head><meta charset='utf-8'>";
@@ -39,6 +51,13 @@ void handleRoot() {
   html += ".switch input { display: none; }";
   html += ".switch-label { font-size: 18px; color: #333; cursor: pointer; padding: 10px; border-radius: 50px; background-color: #ccc; }";
   html += ".switch input:checked + .switch-label { background-color: #4CAF50; color: white; }";
+  // dark theme rules (the toggle adds class 'dark' to body)
+  html += "body.dark { background-color: #121212; color: #eee; }";
+  html += "body.dark h1, body.dark #result, body.dark .switch-label { color: #eee; }";
+  html += "body.dark form { background-color: #1e1e1e; color: #eee; }";
+  html += "body.dark input[type='text'], body.dark select { background-color: #2a2a2a; color: #eee; border-color: #555; }";
+  html += "body.dark .switch-label { background-color: #444; }";
+  html += "body.dark .switch input:checked + .switch-label { background-color: #4CAF50; color: white; }";
   html += "</style>";
   html += "</head><body>";
   html += "<h1>ESP32 Calculator</h1>";
@@ -82,6 +101,7 @@ void handleRoot() {
   html += "  fetch('/calculate?num1=' + encodeURIComponent(num1) + '&op=' + encodeURIComponent(op) + '&num2=' + encodeURIComponent(num2))";
   html += "    .then(response => response.json())";
   html += "    .then(data => {";
+  html += "       if (data.error) { document.getElementById('result').textContent = 'Error: ' + data.error; return; }";
   html += "       document.getElementById('result').innerHTML = '<p>' + data.equation + ' = ' + data.result + '</p>';";
   html += "    })";
   html += "    .catch(err => {";
@@ -93,18 +113,31 @@ void handleRoot() {
   server.send(200, "text/html", html);
 }
 
+// Parse a whole string as a finite number; false for empty, trailing junk, inf or nan.
+static bool parseNumber(const String& s, double& out) {
+  const char* p = s.c_str();
+  char* end = nullptr;
+  out = strtod(p, &end);
+  if (end == p) return false;
+  while (*end == ' ') end++;
+  return *end == '\0' && isfinite(out);
+}
+
 // Handle calculation request and return JSON
 void handleCalculate() {
   if (!server.hasArg("num1") || !server.hasArg("num2") || !server.hasArg("op")) {
     server.send(400, "application/json", "{\"error\":\"Missing parameter\"}");
     return;
   }
-  
-  float num1 = server.arg("num1").toFloat();
-  float num2 = server.arg("num2").toFloat();
+
+  double num1, num2;
+  if (!parseNumber(server.arg("num1"), num1) || !parseNumber(server.arg("num2"), num2)) {
+    server.send(400, "application/json", "{\"error\":\"Not a valid number\"}");
+    return;
+  }
   String op = server.arg("op");
-  float result = 0;
-  
+  double result = 0;
+
   if(op == "+") {
     result = num1 + num2;
   } else if(op == "-") {
@@ -121,9 +154,17 @@ void handleCalculate() {
     server.send(400, "application/json", "{\"error\":\"Invalid operator\"}");
     return;
   }
-  
-  String equation = String(num1) + " " + op + " " + String(num2);
-  String json = "{\"equation\":\"" + equation + "\",\"result\":" + String(result) + "}";
+  if (!isfinite(result)) {   // overflow would print inf/nan, which is not valid JSON
+    server.send(400, "application/json", "{\"error\":\"Result out of range\"}");
+    return;
+  }
+
+  // %.10g keeps small results (1/1000 -> 0.001) that String(float) rounded to 0.00
+  char a[32], b[32], r[32];
+  snprintf(a, sizeof(a), "%.10g", num1);
+  snprintf(b, sizeof(b), "%.10g", num2);
+  snprintf(r, sizeof(r), "%.10g", result);
+  String json = String("{\"equation\":\"") + a + " " + op + " " + b + "\",\"result\":" + r + "}";
   server.send(200, "application/json", json);
 }
 
@@ -132,16 +173,18 @@ void setup() {
   
   // Initialize OLED
   Wire.begin(OLED_SDA, OLED_SCL);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
-    Serial.println("OLED allocation failed");
-    while (1);
+  displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS);
+  if (!displayOk) {
+    Serial.println("OLED init failed; continuing without display");
   }
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(2, 2);
-  display.println("Connecting to WiFi...");
-  display.display();
+  if (displayOk) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(2, 2);
+    display.println("Connecting to WiFi...");
+    display.display();
+  }
   
   // Connect to WiFi
   WiFi.begin(ssid, password);
@@ -160,11 +203,13 @@ void setup() {
   Serial.println(WiFi.localIP());
   
   // Display project title and hosting IP on OLED
-  display.clearDisplay();
-  display.setCursor(2, 2);
-  display.println("ESP32 Calculator");
-  display.println(WiFi.localIP());
-  display.display();
+  if (displayOk) {
+    display.clearDisplay();
+    display.setCursor(2, 2);
+    display.println("ESP32 Calculator");
+    display.println(WiFi.localIP());
+    display.display();
+  }
   
   // Set up web server routes
   server.on("/", handleRoot);

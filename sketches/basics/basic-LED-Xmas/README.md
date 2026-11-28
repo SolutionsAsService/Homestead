@@ -18,7 +18,7 @@ Similarly, connect GPIO 26 to the free end of the second resistor (green LED�
 Run a jumper from each LED’s cathode row back to the breadboard’s negative rail.
 Since the negative rail is already tied to GND, this completes each LED circuit.
 
-That’s it! When your sketch sets pin 25 HIGH and pin 26 LOW, the red LED will light; swapping them will light the green LED, and so on. Just make sure your resistors are sized so you don’t exceed the 12 mA per pin (typical safe limit on many boards).
+That’s it! When your sketch sets pin 25 HIGH and pin 26 LOW, the red LED will light; swapping them will light the green LED. The sketch then lights both LEDs, then turns both off, and repeats (four steps of 500 ms). Just make sure your resistors are sized so you don’t exceed the 12 mA per pin (typical safe limit on many boards).
 
 ## 🔁 A simple way to picture it:
 Part	                     Role

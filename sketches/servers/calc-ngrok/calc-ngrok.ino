@@ -1,5 +1,16 @@
+// calc-ngrok: form-based calculator for use behind an ngrok tunnel. GET / serves the form, POST /calculate
+// answers with the page including the result. The OLED shows the Wi-Fi status and IP.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x).
+// Hardware: SSD1306 128x32 OLED (optional: the server runs without it).
+// Wiring:   OLED SDA -> GPIO21, SCL -> GPIO22 (I2C address 0x3C).
+// Libraries (Library Manager): "Adafruit GFX Library", "Adafruit SSD1306". WiFi, WebServer and Wire ship with the ESP32 core.
+// Configure: copy secrets.example.h to secrets.h and set WIFI_SSID and WIFI_PASSWORD.
+// Run ngrok yourself on a computer, forwarding to this board's IP on port 80 (not part of the sketch).
+// Limits:   no authentication and no rate limit: anyone who has the ngrok URL can use /calculate. Wi-Fi loss for 30 s restarts the board.
+
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include "secrets.h"   // copy secrets.example.h to secrets.h and fill it in (not committed)
@@ -15,6 +26,7 @@ WebServer server(80);
 #define SCREEN_HEIGHT 32
 #define OLED_RESET    -1
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+bool displayOk = false;   // false if the OLED did not answer; the server does not need it
 
 // HTML page for the calculator app
 String generateCalculatorHtml(String result = "") {
@@ -22,6 +34,7 @@ String generateCalculatorHtml(String result = "") {
     <!DOCTYPE HTML>
     <html>
       <head>
+        <meta charset="utf-8">
         <title>ESP Calculator</title>
         <style>
           body { font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; }
@@ -56,19 +69,40 @@ String generateCalculatorHtml(String result = "") {
   return html;
 }
 
-String calculate(String num1Str, String op, String num2Str) {
-  double num1 = atof(num1Str.c_str());
-  double num2 = atof(num2Str.c_str());
+// Parse a whole string as a finite number; false for empty, trailing junk, inf or nan.
+static bool parseNumber(const String& str, double& out) {
+  const char* p = str.c_str();
+  char* end = nullptr;
+  out = strtod(p, &end);
+  if (end == p) return false;
+  while (*end == ' ') end++;
+  return *end == '\0' && isfinite(out);
+}
 
-  switch(op[0]) {
-    case '+': return String(num1 + num2);
-    case '-': return String(num1 - num2);
-    case '*': return String(num1 * num2);
-    case '/': 
-      if (num2 != 0) return String(num1 / num2);
-      return "Division by zero!";
+// Format with up to 10 significant digits (String(double) would round to 2 decimals).
+static String formatNumber(double v) {
+  char buf[32];
+  snprintf(buf, sizeof(buf), "%.10g", v);
+  return String(buf);
+}
+
+String calculate(String num1Str, String op, String num2Str) {
+  double num1, num2;
+  if (!parseNumber(num1Str, num1) || !parseNumber(num2Str, num2)) return "Not a valid number!";
+
+  double result;
+  switch(op[0]) {   // op[0] on an empty String is '\0', which falls to default
+    case '+': result = num1 + num2; break;
+    case '-': result = num1 - num2; break;
+    case '*': result = num1 * num2; break;
+    case '/':
+      if (num2 == 0) return "Division by zero!";
+      result = num1 / num2;
+      break;
     default: return "Invalid operator!";
   }
+  if (!isfinite(result)) return "Result out of range!";
+  return formatNumber(result);
 }
 
 void handleRoot() {
@@ -95,9 +129,10 @@ void handleCalculate() {
 
 void setupDisplay() {
   // Initialize OLED display
-  if(!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
-    Serial.println("SSD1306 allocation failed");
-    for(;;); // Loop forever if display initialization fails
+  displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
+  if(!displayOk) {
+    Serial.println("SSD1306 init failed; continuing without display");
+    return;
   }
   display.clearDisplay();
   display.setTextSize(1);
@@ -108,6 +143,7 @@ void setupDisplay() {
 }
 
 void updateOled(String message) {
+  if (!displayOk) return;
   display.clearDisplay();
   display.setTextSize(1);
   display.setTextColor(WHITE);

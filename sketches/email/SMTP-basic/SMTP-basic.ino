@@ -1,4 +1,17 @@
 /*
+  SMTP-basic: send ONE test email, then stop.
+  Connects to WiFi (restarts after 20 s without a connection), sends a plain-text
+  email through Gmail SMTP (port 465) to RECIPIENT_EMAIL from setup(); loop() is empty.
+  Board: ESP32 or ESP8266. No other hardware, no pins used.
+  Library (Library Manager): "ESP Mail Client" by Mobizt. WiFi comes with the core.
+  Configure: copy secrets.example.h to secrets.h and set WIFI_SSID, WIFI_PASSWORD,
+    AUTHOR_EMAIL, AUTHOR_PASSWORD (a Gmail App Password), RECIPIENT_EMAIL.
+    gmt_offset below (3) only affects log timestamps; set your own offset.
+  Limits: one email per boot (a boot loop would send one per reboot); no retry
+    if the send fails. Based on the Rui Santos / mobizt example, licence below.
+*/
+
+/*
   Rui Santos
   Complete project details at:
    - ESP32: https://RandomNerdTutorials.com/esp32-send-email-smtp-server-arduino-ide/

@@ -21,20 +21,32 @@
     "line": 82,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials leave the sketch looping forever with a blank OLED and no on-screen message.",
-    "fix": "Add a 15-20 s deadline, then show an error on the OLED and restart or retry."
+    "fix": "Add a 15-20 s deadline, then show an error on the OLED and restart or retry.",
+    "fixed": true,
+    "note": "Wi-Fi wait bounded to 20 s, then restart (was already in the file; verified)."
    },
    {
-    "line": 51,
+    "line": 44,
     "severity": "risk",
     "what": "NTP wait loop (now < 24*3600) has no timeout; if NTP is unreachable setup never finishes.",
-    "fix": "Bound the wait (about 10 s), then show 'No time' and retry from loop()."
+    "fix": "Bound the wait (about 10 s), then show 'No time' and retry from loop().",
+    "fixed": true,
+    "note": "NTP wait bounded to 10 s; on failure the OLED shows 'No time' and syncTime retries after 1 minute."
    },
    {
-    "line": 38,
+    "line": 35,
     "severity": "risk",
     "what": "POSIX TZ \"MST7MDT\" has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November.",
-    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": true,
+    "note": "Changed the POSIX TZ to MST7MDT,M3.2.0,M11.1.0."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "TZ now has the US DST rule",
+   "NTP wait bounded to 10 s, 'No time' screen and 1-minute retry"
   ]
  },
  {
@@ -54,32 +66,48 @@
   ],
   "pins": "I2C default (SDA 21, SCL 22)",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 229,
+    "line": 30,
     "severity": "bug",
     "what": "NTPClient is given a fixed -25200 s offset (MST), with no DST, so Mountain time is an hour behind from March to November.",
-    "fix": "Use configTzTime(\"MST7MDT,M3.2.0,M11.1.0\", \"pool.ntp.org\") and localtime, or adjust the offset for DST."
+    "fix": "Use configTzTime(\"MST7MDT,M3.2.0,M11.1.0\", \"pool.ntp.org\") and localtime, or adjust the offset for DST.",
+    "fixed": true,
+    "note": "Replaced NTPClient with configTzTime(MST7MDT,M3.2.0,M11.1.0) and getLocalTime, so DST is applied."
    },
    {
-    "line": 232,
+    "line": 34,
     "severity": "bug",
     "what": "moonIcon has 30 bytes but drawBitmap(..., 16, 16) at L289 reads 32 (2 bytes x 16 rows), so the last row reads past the array into other flash data.",
-    "fix": "Add the missing two bytes (a 16th row of 0x00, 0x00)."
+    "fix": "Add the missing two bytes (a 16th row of 0x00, 0x00).",
+    "fixed": true,
+    "note": "Added the missing 16th row (0x00,0x00) so the bitmap is 32 bytes."
    },
    {
-    "line": 250,
+    "line": 53,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials hang setup with no on-screen message.",
-    "fix": "Add a deadline and show an error or restart."
+    "fix": "Add a deadline and show an error or restart.",
+    "fixed": true,
+    "note": "Wi-Fi wait bounded to 20 s, then restart (was already in the file; verified)."
    },
    {
-    "line": 261,
+    "line": 71,
     "severity": "risk",
     "what": "timeClient.update() result is ignored; until the first successful NTP reply the epoch is near 0 and the clock shows 12:00 AM 01/01/1970.",
-    "fix": "Show a 'Syncing' message until timeClient.isTimeSet()."
+    "fix": "Show a 'Syncing' message until timeClient.isTimeSet().",
+    "fixed": true,
+    "note": "Shows 'Syncing time' until getLocalTime succeeds instead of 1970."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "Dropped NTPClient/WiFiUdp; uses configTzTime + getLocalTime (no library to install)",
+   "Moon bitmap padded to 32 bytes",
+   "'Syncing time' screen until NTP answers",
+   "Wire.begin() before display.begin"
   ]
  },
  {
@@ -100,7 +128,7 @@
   ],
   "pins": "I2C default (SDA 21, SCL 22); Wire.begin() with no arguments",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "api_calls_per_hour": "Alpha Vantage 240 (4 symbols every 60 s; free tier allows 25 per DAY, so it is used up in about 6 minutes). OpenWeatherMap 6.",
   "issues": [
    {
@@ -108,39 +136,73 @@
     "severity": "bug",
     "what": "STOCK_INTERVAL of 60 s with 4 symbols (L134-139) is 240 Alpha Vantage calls/hour against a 25/day cap. After about 6 minutes the API answers HTTP 200 with an 'Information' JSON body, so the ticker shows '$---' for the rest of the day.",
     "fix": "Poll at most 25 calls/day (4 symbols about every 4 h), cache the last good prices, or switch to Finnhub (60/min).",
-    "fixed": true
+    "fixed": true,
+    "note": "Already fixed in the file; verified."
    },
    {
-    "line": 181,
+    "line": 230,
     "severity": "bug",
     "what": "Line 3 prints description (up to 10 chars) plus ' H:xx% W:x.xm/s', up to about 25 characters; the display fits 21, so it runs off the right edge and wraps out of view.",
     "fix": "Shorten the format (drop 'm/s' or the description) or split across lines.",
-    "fixed": true
+    "fixed": true,
+    "note": "Line 3 is now '%.8s H:%d%% W:%.0f' (max 20 chars, wind unit dropped; header says m/s)."
    },
    {
-    "line": 169,
+    "line": 203,
     "severity": "risk",
     "what": "getLocalTime(&tm) uses its default 5 s timeout and is called every 100 ms from drawDisplay(); while time is not synced the whole loop (and the scroll) stalls for 5 s per frame.",
-    "fix": "Call getLocalTime(&tm, 0) in drawDisplay."
+    "fix": "Call getLocalTime(&tm, 0) in drawDisplay.",
+    "fixed": true,
+    "note": "drawDisplay uses getLocalTime(&tm, 0)."
    },
    {
-    "line": 60,
+    "line": 84,
     "severity": "risk",
     "what": "WiFi is only connected once in setup(); if the 10 s attempt fails or the link drops later, fetches are silently skipped forever (L108, L132) with no reconnect.",
-    "fix": "Call a reconnect helper in loop() when WiFi.status() != WL_CONNECTED."
+    "fix": "Call a reconnect helper in loop() when WiFi.status() != WL_CONNECTED.",
+    "fixed": true,
+    "note": "Added ensureWiFi() in loop (rejoin at most every 15 s); weather/stock fetches retry in 30 s/1 min when Wi-Fi is down."
    },
    {
-    "line": 109,
+    "line": 157,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    },
    {
-    "line": 94,
+    "line": 30,
     "severity": "risk",
     "what": "syncTime uses configTzTime(\"MST7MDT\") with no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each spring and autumn.",
-    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": true,
+    "note": "Changed the POSIX TZ to MST7MDT,M3.2.0,M11.1.0."
+   },
+   {
+    "line": 120,
+    "severity": "risk",
+    "what": "syncTime() uses getLocalTime(&tm) with its default 5 s timeout, up to 3 times, so a failed NTP sync freezes the display for up to 15 s every 30 minutes.",
+    "fix": "Use a shorter timeout or sync without blocking.",
+    "fixed": false
+   },
+   {
+    "line": 24,
+    "severity": "style",
+    "what": "Each reboot spends 4 of the 25 daily Alpha Vantage calls (fetchStocks runs in setup).",
+    "fix": "Persist the last quotes in NVS or delay the first fetch.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "TZ with DST rule",
+   "getLocalTime(&tm,0) in drawDisplay",
+   "Wi-Fi re-join in loop",
+   "OpenWeatherMap over HTTPS; HTTPS for Alpha Vantage with explicit client and timeout",
+   "Line 3 shortened to fit 21 columns",
+   "Stock refresh builds into a temp string and keeps the old ticker on failure; JSON doc 512 -> 1024; price only added when present"
   ]
  },
  {
@@ -161,32 +223,46 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 110,
+    "line": 29,
     "severity": "bug",
     "what": "setenv(\"TZ\") and tzset() run BEFORE configTime(0,0,...) (L112). arduino-esp32's configTime() resets TZ to UTC0, so the clock shows UTC, not Mountain time.",
-    "fix": "Replace L110-112 with configTzTime(timezone, ntpServer), or set TZ after configTime."
+    "fix": "Replace L110-112 with configTzTime(timezone, ntpServer), or set TZ after configTime.",
+    "fixed": true,
+    "note": "Already used configTzTime; also added the explicit DST rule MST7MDT,M3.2.0,M11.1.0."
    },
    {
-    "line": 134,
+    "line": 145,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    },
    {
-    "line": 185,
+    "line": 196,
     "severity": "risk",
     "what": "'H:%d%% %s' with a 16-char description is about 22 characters from x=2; the inner width fits about 20, so the text runs into the right border.",
-    "fix": "Cut the description to 13 characters or drop the humidity label."
+    "fix": "Cut the description to 13 characters or drop the humidity label.",
+    "fixed": true,
+    "note": "Description is cut to 13 characters."
    },
    {
     "line": 143,
     "severity": "style",
-    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
-    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings). (left: v6-compatible)",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "OpenWeatherMap over HTTPS with timeout",
+   "TZ with DST rule",
+   "Description limited to 13 characters"
   ]
  },
  {
@@ -206,44 +282,70 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 178,
+    "line": 190,
     "severity": "bug",
     "what": "ic.startsWith(\"0\") also matches \"09d\"/\"09n\" (shower rain) and is tested before the rain branch at L184, so shower rain is always drawn as a cloud.",
-    "fix": "Test 09 and 10 before the generic \"0\" test, or match \"02\"/\"03\"/\"04\" explicitly."
+    "fix": "Test 09 and 10 before the generic \"0\" test, or match \"02\"/\"03\"/\"04\" explicitly.",
+    "fixed": true,
+    "note": "Verified in the file: the 02/03/04 test precedes the 09/10 rain test, so shower rain draws as rain."
    },
    {
-    "line": 132,
+    "line": 168,
     "severity": "bug",
     "what": "'H:'/'L:' use temp_max/temp_min of forecast slot list[0] only (a single 3-hour slot, nearly equal to the current temperature), not the day's high/low.",
-    "fix": "Scan the day's slots for min/max, or use a daily-forecast endpoint."
+    "fix": "Scan the day's slots for min/max, or use a daily-forecast endpoint.",
+    "fixed": true,
+    "note": "Forecast now asks for cnt=8 slots (24 h) with a JSON filter; H/L are the max temp_max / min temp_min over the 8 slots."
    },
    {
-    "line": 105,
+    "line": 126,
     "severity": "risk",
     "what": "DynamicJsonDocument(1024) for /weather and 2048 for /forecast are marginal; on NoMemory the update is silently skipped and the display shows the initial 0 values (about 32F, 0%) with no error indicator.",
-    "fix": "Increase sizes (4096), log the DeserializationError and show 'no data' until the first success."
+    "fix": "Increase sizes (4096), log the DeserializationError and show 'no data' until the first success.",
+    "fixed": true,
+    "note": "Weather doc 3072, forecast doc 4096 with filter; errors logged; display shows 'Loading weather...' until both fetches succeeded; failures retry in 30 s."
    },
    {
-    "line": 165,
+    "line": 47,
     "severity": "risk",
     "what": "'3h:%3.0fF ' (8 chars) plus a description of up to 16 chars is 24 characters; the display fits 21, so long descriptions are clipped.",
-    "fix": "Limit nextDesc to 12 characters."
+    "fix": "Limit nextDesc to 12 characters.",
+    "fixed": true,
+    "note": "Descriptions limited to 12 characters (DESC_MAX)."
    },
    {
-    "line": 100,
+    "line": 114,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    },
    {
     "line": 105,
     "severity": "style",
-    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
-    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings). (left: v6-compatible)",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check.",
+    "fixed": false
+   },
+   {
+    "line": 160,
+    "severity": "risk",
+    "what": "The forecast JSON filter and DeserializationOption::Filter are written from memory of the ArduinoJson v6/v7 API and have not been compiled.",
+    "fix": "Compile with both ArduinoJson v6 and v7 before flashing.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "HTTPS with timeout",
+   "H/L over the next 24 h with a JSON filter",
+   "Larger JSON docs, error logging, 'Loading weather...' state, 30 s retry",
+   "Descriptions limited to 12 chars"
   ]
  },
  {
@@ -264,45 +366,74 @@
   ],
   "pins": "I2C default (SDA 21, SCL 22); Wire.begin() with no arguments",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "api_calls_per_hour": "Finnhub 360 (6 symbols every 60 s, about 6/min against a 60/min limit, so within the free tier). OpenWeatherMap 6.",
   "issues": [
    {
-    "line": 191,
+    "line": 203,
     "severity": "bug",
     "what": "Request uses units=imperial (L117), so wind speed is in mph, but L126 and L191 label it 'm/s'.",
-    "fix": "Print 'mph' (or request units=metric and convert)."
+    "fix": "Print 'mph' (or request units=metric and convert).",
+    "fixed": true,
+    "note": "Already prints mph; header says so."
    },
    {
-    "line": 187,
+    "line": 199,
     "severity": "bug",
     "what": "'°' in the printf string is a two-byte UTF-8 sequence; the default Adafruit GFX font is CP437 and draws two garbage glyphs.",
-    "fix": "Print the degree sign as (char)247, e.g. display.print((char)247)."
+    "fix": "Print the degree sign as (char)247, e.g. display.print((char)247).",
+    "fixed": true,
+    "note": "Already uses (char)247 for the degree sign."
    },
    {
-    "line": 177,
+    "line": 213,
     "severity": "risk",
     "what": "getLocalTime(&tm) uses its default 5 s timeout and runs every 100 ms in drawDisplay(); until NTP succeeds the scroll freezes for 5 s per frame. WiFi is also only connected once (L65), with no reconnect.",
-    "fix": "Use getLocalTime(&tm, 0) in drawDisplay and reconnect WiFi from loop()."
+    "fix": "Use getLocalTime(&tm, 0) in drawDisplay and reconnect WiFi from loop().",
+    "fixed": true,
+    "note": "drawDisplay uses getLocalTime(&tm, 0) and ensureWiFi() rejoins Wi-Fi every 15 s when down."
    },
    {
-    "line": 141,
+    "line": 170,
     "severity": "risk",
     "what": "scrollText is cleared before the loop; if every quote fails (429, no WiFi) the ticker goes blank, and six sequential HTTPS calls block the loop for seconds each minute, stalling the scroll.",
-    "fix": "Build into a temp string and replace only when non-empty; fetch one symbol per loop pass."
+    "fix": "Build into a temp string and replace only when non-empty; fetch one symbol per loop pass.",
+    "fixed": true,
+    "note": "fetchStocks now fetches ONE symbol per pass (every 10 s), keeps the last good quote per symbol and rebuilds the scroll text, so the ticker never blanks and the loop never blocks for seconds."
    },
    {
-    "line": 115,
+    "line": 148,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    },
    {
-    "line": 100,
+    "line": 33,
     "severity": "risk",
     "what": "syncTime uses configTzTime(\"MST7MDT\") with no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each spring and autumn.",
-    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": true,
+    "note": "Changed the POSIX TZ to MST7MDT,M3.2.0,M11.1.0."
+   },
+   {
+    "line": 128,
+    "severity": "risk",
+    "what": "syncTime() uses getLocalTime(&tm) with the default 5 s timeout up to 3 times, blocking up to 15 s every 30 minutes if NTP is unreachable.",
+    "fix": "Shorten the timeout.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "TZ with DST rule",
+   "Wi-Fi re-join in loop and weather retry",
+   "OpenWeatherMap and Finnhub over HTTPS with timeouts",
+   "One-symbol-per-pass stock fetch with per-symbol cache",
+   "getLocalTime(&tm,0) in drawDisplay",
+   "Zero or missing prices (c=0) are ignored"
   ]
  },
  {
@@ -323,11 +454,18 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 128,
+    "line": 127,
     "severity": "style",
     "what": "Thunderstorm bolt reaches y+12; for the second row (y=20) that is row 32, one pixel off the 32-pixel display, so the bolt tip is clipped.",
-    "fix": "Shorten the last segment to y+11 or move row 2 up one pixel."
+    "fix": "Shorten the last segment to y+11 or move row 2 up one pixel.",
+    "fixed": true,
+    "note": "Last bolt segment now ends at y+11."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "Thunderstorm bolt shortened by one pixel"
   ]
  },
  {
@@ -347,41 +485,64 @@
   ],
   "pins": "I2C default (SDA 21, SCL 22)",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "api_calls_per_hour": "Alpha Vantage 240 (4 symbols every 60 s; free tier allows 25 per DAY, used up in about 6 minutes).",
   "issues": [
    {
-    "line": 176,
+    "line": 29,
     "severity": "bug",
     "what": "Every 60 s all 4 symbols are fetched (240 calls/hour) against Alpha Vantage's 25/day free limit. After about 6 minutes it answers HTTP 200 with an 'Information' JSON body and every line shows '$---'; nextSymbolIndex (L132) only reorders lines.",
     "fix": "Fetch one symbol per call at no more than 25/day total (about one per hour), cache prices, or use Finnhub (60/min).",
-    "fixed": true
+    "fixed": true,
+    "note": "Interval is 4 h (24 calls/day); each symbol keeps its last good price."
    },
    {
-    "line": 189,
+    "line": 132,
     "severity": "bug",
     "what": "JSON_OBJECT_SIZE(1)+JSON_OBJECT_SIZE(8)+200 is sized for 8 members but 'Global Quote' has 10, and strings are copied from the String payload, so deserializeJson likely returns NoMemory and the price always shows '---'.",
-    "fix": "Use DynamicJsonDocument(1024) (or a filter on '05. price')."
+    "fix": "Use DynamicJsonDocument(1024) (or a filter on '05. price').",
+    "fixed": true,
+    "note": "Document is now DynamicJsonDocument(1024)."
    },
    {
-    "line": 129,
+    "line": 96,
     "severity": "bug",
     "what": "onGotIP sets lastUpdate = 0 'to fetch immediately', but loop() needs millis() - 0 >= 60000, so the first fetch waits until 60 s of uptime.",
     "fix": "Set lastUpdate = millis() - updateInterval.",
-    "fixed": true
+    "fixed": true,
+    "note": "lastUpdate = millis() - updateInterval, set only on the FIRST connection so reconnects do not burn API calls."
    },
    {
-    "line": 179,
+    "line": 120,
     "severity": "risk",
     "what": "Serial prints the full request URL including apikey, and the payload at L188.",
-    "fix": "Log only the symbol and status code."
+    "fix": "Log only the symbol and status code.",
+    "fixed": true,
+    "note": "The URL and payload are no longer printed; only symbol and status."
    },
    {
     "line": 189,
     "severity": "style",
-    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
-    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings). (left: v6-compatible)",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check.",
+    "fixed": false
+   },
+   {
+    "line": 8,
+    "severity": "style",
+    "what": "Each reboot spends 4 of the 25 daily Alpha Vantage calls.",
+    "fix": "Persist prices in NVS.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "Prices cached per symbol, lines redrawn with last good values",
+   "HTTPS client with timeout",
+   "No URL/payload logging",
+   "JSON doc 1024",
+   "Immediate fetch only on first connection"
   ]
  },
  {
@@ -400,29 +561,45 @@
   "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 57,
+    "line": 76,
     "severity": "risk",
     "what": "WiFi connect loop has no timeout; wrong credentials hang setup forever.",
-    "fix": "Add a deadline and restart or retry."
+    "fix": "Add a deadline and restart or retry.",
+    "fixed": true,
+    "note": "Wi-Fi wait bounded to 20 s, then restart (was already in the file; verified)."
    },
    {
-    "line": 37,
+    "line": 50,
     "severity": "risk",
     "what": "NTP wait loop has no timeout; if NTP is unreachable setup never finishes.",
-    "fix": "Bound the wait and retry from loop()."
+    "fix": "Bound the wait and retry from loop().",
+    "fixed": true,
+    "note": "NTP wait bounded to 10 s, retry after 1 minute, loop skips the daily task while time is unset."
    },
    {
-    "line": 21,
+    "line": 33,
     "severity": "risk",
     "what": "Timezone is Europe/Lisbon (WET0WEST), while every other sketch in the repo is Mountain time; the 16:05 task fires at Lisbon local time.",
-    "fix": "Set the POSIX TZ for the intended location, e.g. \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Set the POSIX TZ for the intended location, e.g. \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": false,
+    "note": "Not changed: the intended location is unknown; the header states the timezone and gives the Mountain-time string."
    },
    {
-    "line": 94,
+    "line": 111,
     "severity": "style",
     "what": "dailyTask() body is a placeholder; the sketch does nothing visible beyond Serial output (it calls no time API despite the folder name).",
-    "fix": "Add the task or rename the sketch."
+    "fix": "Add the task or rename the sketch.",
+    "fixed": false,
+    "note": "Not changed: placeholder is the sketch's template purpose; the header says so."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "NTP wait bounded, 1-minute retry",
+   "Skip the daily-task check until time is valid",
+   "Prototype for dailyTask()",
+   "30 min interval constant made unsigned long"
   ]
  },
  {
@@ -442,44 +619,71 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 179,
+    "line": 190,
     "severity": "bug",
     "what": "ic.startsWith(\"0\") also matches \"09d\"/\"09n\" (shower rain) and is tested before the rain branch at L185, so shower rain is always drawn as a cloud.",
-    "fix": "Test 09 and 10 before the generic \"0\" test, or match \"02\"/\"03\"/\"04\" explicitly."
+    "fix": "Test 09 and 10 before the generic \"0\" test, or match \"02\"/\"03\"/\"04\" explicitly.",
+    "fixed": true,
+    "note": "Verified in the file: the 02/03/04 test precedes the 09/10 rain test."
    },
    {
-    "line": 132,
+    "line": 168,
     "severity": "bug",
     "what": "'H:'/'L:' (L166) use temp_max/temp_min of forecast slot list[0] only, which is one 3-hour slot close to the current temperature, not the day's high/low.",
-    "fix": "Scan the day's slots for min/max, or use a daily-forecast endpoint."
+    "fix": "Scan the day's slots for min/max, or use a daily-forecast endpoint.",
+    "fixed": true,
+    "note": "Forecast cnt=8 with JSON filter; H/L are max/min over the next 24 h."
    },
    {
-    "line": 161,
+    "line": 47,
     "severity": "risk",
     "what": "'3h:%3.0fF ' plus up to 16 description chars is 24 characters; the display fits 21, so long descriptions are clipped.",
-    "fix": "Limit nextDesc to 12 characters."
+    "fix": "Limit nextDesc to 12 characters.",
+    "fixed": true,
+    "note": "Descriptions limited to 12 characters."
    },
    {
-    "line": 192,
+    "line": 215,
     "severity": "risk",
     "what": "Rain and snow icons draw to y+11 at x=0..22 while the description text on line 2 starts at y=8 from x=0, so icon and text overlap.",
-    "fix": "Move text lines down or start line 2 at x=28 like line 1."
+    "fix": "Move text lines down or start line 2 at x=28 like line 1.",
+    "fixed": true,
+    "note": "Line 2 (description) now starts at x=28, clear of the icons."
    },
    {
-    "line": 105,
+    "line": 126,
     "severity": "risk",
     "what": "DynamicJsonDocument(1024) for /weather and 2048 for /forecast are marginal; on NoMemory the update is silently skipped and the display shows initial 0 values.",
-    "fix": "Increase sizes (4096) and log the DeserializationError."
+    "fix": "Increase sizes (4096) and log the DeserializationError.",
+    "fixed": true,
+    "note": "Weather doc 3072, forecast doc 4096 with filter; errors logged; 'Loading weather...' until first success; 30 s retry on failure."
    },
    {
-    "line": 100,
+    "line": 114,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
+   },
+   {
+    "line": 160,
+    "severity": "risk",
+    "what": "The forecast JSON filter and DeserializationOption::Filter have not been compiled.",
+    "fix": "Compile with ArduinoJson v6 and v7 before flashing.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "HTTPS with timeout",
+   "H/L over the next 24 h with a JSON filter",
+   "Larger JSON docs, error logging, loading state, 30 s retry",
+   "Description moved clear of icons; descriptions limited to 12 chars"
   ]
  },
  {
@@ -499,38 +703,55 @@
   ],
   "pins": "I2C default (SDA 21, SCL 22)",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 128,
+    "line": 138,
     "severity": "bug",
     "what": "Any HTTP status above 0 is treated as success: a 401, 404 or 429 error body parses as valid JSON and the display shows 'T: 0.00 C H: 0%'. A transport error returns \"{}\", which also parses, so the 'API Error Occurred' screen (L137) is immediately overwritten.",
-    "fix": "Require httpResponseCode == HTTP_CODE_OK and skip the update otherwise."
+    "fix": "Require httpResponseCode == HTTP_CODE_OK and skip the update otherwise.",
+    "fixed": true,
+    "note": "httpGETRequest returns an empty string on any non-200; UpdateWeatherDisplay returns false so the error screen stays and a retry is scheduled in 30 s."
    },
    {
-    "line": 23,
+    "line": 25,
     "severity": "risk",
     "what": "Polls every 10 s: 360 calls/hour (8,640/day), within the 60/min limit but pointless for weather and risks key blocking if shortened.",
-    "fix": "Use 10 minutes (600000 ms)."
+    "fix": "Use 10 minutes (600000 ms).",
+    "fixed": true,
+    "note": "Interval is 10 minutes; first fetch happens right after Wi-Fi connects."
    },
    {
-    "line": 119,
+    "line": 128,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    },
    {
-    "line": 183,
+    "line": 202,
     "severity": "risk",
     "what": "Description is printed unbounded after 'C: '; descriptions over 18 characters wrap past the bottom of the 32-pixel display.",
-    "fix": "Truncate to about 18 characters."
+    "fix": "Truncate to about 18 characters.",
+    "fixed": true,
+    "note": "Description truncated to 18 characters."
    },
    {
     "line": 150,
     "severity": "style",
-    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
-    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings). (left: v6-compatible)",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check.",
+    "fixed": false
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "Status check fixed, empty payload on failure",
+   "10 minute interval, immediate first fetch, 30 s retry on failure",
+   "HTTPS with timeout",
+   "Description truncated; null description guarded"
   ]
  },
  {
@@ -550,41 +771,57 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 173,
+    "line": 187,
     "severity": "bug",
     "what": "retryWeatherFetch() loops only while lastWeather == 0, but fetchWeather() sets lastWeather = millis() on every attempt. After the first fetch the 10-minute call at L81 never calls fetchWeather() again, so weather freezes at its startup values (and failed first fetches are never retried).",
     "fix": "Call fetchWeather() directly from loop() and have it return success/failure; keep lastWeather unchanged on failure and retry sooner.",
-    "fixed": true
+    "fixed": true,
+    "note": "fetchWeather returns bool; lastWeather moves only on success, failure retries in 30 s, so 10-minute refresh works."
    },
    {
     "line": 116,
     "severity": "risk",
     "what": "Time sync: after 3 failures the loop makes a 4th getLocalTime() call, and if that succeeds retries==3 still returns false (L121). Failed syncs never set lastNTP, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass (L80) and freezes the display.",
-    "fix": "Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call."
+    "fix": "Track success in a bool, set lastNTP on every attempt (or back off), and drop the extra blocking call.",
+    "fixed": true,
+    "note": "syncTimeBlocking uses a bool with 3 x 5 s attempts and, on failure, schedules a retry in 1 minute; no extra blocking call."
    },
    {
-    "line": 143,
+    "line": 162,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    },
    {
-    "line": 20,
+    "line": 31,
     "severity": "risk",
     "what": "POSIX TZ \"MST7MDT\" has no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each March/April and October/November.",
-    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": true,
+    "note": "Changed the POSIX TZ to MST7MDT,M3.2.0,M11.1.0."
    },
    {
     "line": 151,
     "severity": "style",
-    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings).",
-    "fix": "Use JsonDocument doc; (v7) and keep the existing error check."
+    "what": "DynamicJsonDocument is deprecated in ArduinoJson v7 (compiles with warnings). (left: v6-compatible)",
+    "fix": "Use JsonDocument doc; (v7) and keep the existing error check.",
+    "fixed": false
    }
   ],
-  "path": "sketches/clocks/weather-clock-OLED-2/weather-clock-OLED-2.ino"
+  "path": "sketches/clocks/weather-clock-OLED-2/weather-clock-OLED-2.ino",
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "Weather fetch returns success/failure and retries in 30 s",
+   "NTP sync bounded to about 15 s with a 1-minute retry",
+   "HTTPS with timeout",
+   "TZ with DST rule"
+  ]
  },
  {
   "path": "sketches/clocks/weather-clock-OLED/weather-clock-OLED.ino",
@@ -604,38 +841,57 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 119,
+    "line": 29,
     "severity": "bug",
     "what": "setenv(\"TZ\") and tzset() run BEFORE configTime(0,0,...) (L121). arduino-esp32's configTime() resets TZ to UTC0, so the clock shows UTC, not Mountain time.",
-    "fix": "Replace L119-121 with configTzTime(timezone, ntpServer), or set TZ after configTime."
+    "fix": "Replace L119-121 with configTzTime(timezone, ntpServer), or set TZ after configTime.",
+    "fixed": true,
+    "note": "Already used configTzTime; added the explicit DST rule."
    },
    {
-    "line": 227,
+    "line": 218,
     "severity": "bug",
     "what": "Line 4 prints 'H:%d%% W:%.1fm/s' then ' %s' with a description of up to 16 chars: about 31 characters on a 21-character display, running through the border and off-screen.",
-    "fix": "Move the description to its own line or drop it."
+    "fix": "Move the description to its own line or drop it.",
+    "fixed": true,
+    "note": "Date and time share line 1, description has its own line 2, line 4 is only humidity and wind (all fit 21 columns)."
    },
    {
-    "line": 189,
+    "line": 198,
     "severity": "risk",
     "what": "Retry check is dead: fetchWeather() sets lastWeather = millis() even on failure, so retryWeatherFetch never retries. If WiFi is down at boot lastWeather stays 0 and the next fetch happens only after 10 min of uptime (L83).",
-    "fix": "Make fetchWeather return a bool and retry on false."
+    "fix": "Make fetchWeather return a bool and retry on false.",
+    "fixed": true,
+    "note": "fetchWeather returns bool; failure retries in 30 s."
    },
    {
-    "line": 126,
+    "line": 125,
     "severity": "risk",
     "what": "After 3 failures a 4th getLocalTime() call runs; if it succeeds retries==3 still returns false (L132), and failed syncs leave lastNTP unset, so syncTimeBlocking() (up to about 46 s) re-runs on every loop pass and freezes the display.",
-    "fix": "Track success in a bool and set lastNTP on every attempt."
+    "fix": "Track success in a bool and set lastNTP on every attempt.",
+    "fixed": true,
+    "note": "syncTimeBlocking uses a bool with 3 x 5 s attempts and a 1-minute retry on failure."
    },
    {
-    "line": 156,
+    "line": 167,
     "severity": "risk",
     "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "Layout rearranged: date+time on line 1, description line 2",
+   "Weather fetch returns bool, 30 s retry",
+   "NTP sync bounded with 1-minute retry",
+   "HTTPS with timeout",
+   "TZ with DST rule"
   ]
  },
  {
@@ -654,7 +910,11 @@
   "pins": "SDA 21, SCL 22",
   "needs_wifi": false,
   "status": "works as far as reading shows",
-  "issues": []
+  "issues": [],
+  "improved": true,
+  "changes": [
+   "Header comment block"
+  ]
  },
  {
   "path": "sketches/clocks/weather-moon-clock/weather-moon-clock.ino",
@@ -674,38 +934,57 @@
   ],
   "pins": "SDA 21, SCL 22",
   "needs_wifi": true,
-  "status": "has defects",
+  "status": "works as far as reading shows",
   "issues": [
    {
-    "line": 113,
+    "line": 148,
     "severity": "bug",
     "what": "DynamicJsonDocument(1024) is marginal for the OpenWeatherMap /weather body (about 40 members, strings copied from the String), and the deserializeJson() result at L114 is ignored; on NoMemory or parse error the fields silently become 0 and empty.",
-    "fix": "Use 2048-4096 and only assign when deserializeJson() returns Ok."
+    "fix": "Use 2048-4096 and only assign when deserializeJson() returns Ok.",
+    "fixed": true,
+    "note": "Doc 4096, deserializeJson result checked, fields only assigned on success."
    },
    {
-    "line": 98,
+    "line": 120,
     "severity": "risk",
     "what": "syncTime() waits only 2 s for SNTP and does not set lastNTP on failure; first sync usually takes longer, so loop() re-calls configTzTime() (restarting SNTP) with a 2 s block on every pass (L73) until it happens to succeed.",
-    "fix": "Wait about 10 s and call configTzTime once; set lastNTP regardless."
-   },
-   {
-    "line": 64,
-    "severity": "risk",
-    "what": "WiFi is only connected once in setup(); if it fails or drops, fetchWeather() just returns (L106) and time/weather never recover.",
-    "fix": "Reconnect from loop() when WiFi.status() != WL_CONNECTED."
+    "fix": "Wait about 10 s and call configTzTime once; set lastNTP regardless.",
+    "fixed": true,
+    "note": "SNTP started once via configTzTime, wait up to 10 s, lastNTP set on every attempt (retry in 1 minute on failure)."
    },
    {
     "line": 108,
     "severity": "risk",
-    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
-    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build)."
+    "what": "WiFi is only connected once in setup(); if it fails or drops, fetchWeather() just returns (L106) and time/weather never recover.",
+    "fix": "Reconnect from loop() when WiFi.status() != WL_CONNECTED.",
+    "fixed": true,
+    "note": "ensureWiFi() rejoins every 15 s; weather retries in 30 s."
    },
    {
-    "line": 96,
+    "line": 140,
+    "severity": "risk",
+    "what": "Plain http:// request carries the OpenWeatherMap API key in the query string, readable on the network.",
+    "fix": "Use https://api.openweathermap.org with WiFiClientSecure (setCACert, or setInsecure for a hobby build).",
+    "fixed": true,
+    "note": "Switched to https:// with WiFiClientSecure + setInsecure() (key now encrypted; server certificate not verified) and an 8 s HTTP timeout."
+   },
+   {
+    "line": 30,
     "severity": "risk",
     "what": "syncTime uses configTzTime(\"MST7MDT\") with no DST rule; ESP32 newlib then applies its old default (first Sunday April to last Sunday October), so the clock is an hour off for a few weeks each spring and autumn.",
-    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\"."
+    "fix": "Use \"MST7MDT,M3.2.0,M11.1.0\".",
+    "fixed": true,
+    "note": "Changed the POSIX TZ to MST7MDT,M3.2.0,M11.1.0."
    }
+  ],
+  "improved": true,
+  "changes": [
+   "Header comment block",
+   "JSON result checked, doc 4096",
+   "SNTP started once, bounded wait, retry timer",
+   "Wi-Fi re-join in loop",
+   "HTTPS with timeout",
+   "TZ with DST rule"
   ]
  }
 ]

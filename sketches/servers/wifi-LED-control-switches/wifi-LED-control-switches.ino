@@ -1,5 +1,15 @@
+// wifi-LED-control-switches: web page with three toggle switches (red, green, blue). Each switch POSTs to
+// /<colour>/on or /<colour>/off; the page polls GET /state every 3 s and reverts a switch if the board did not confirm.
+// Board:    ESP32 (arduino-esp32 core 2.x or 3.x).
+// Hardware: red LED GPIO25, green LED GPIO26, "blue" = onboard LED GPIO2 (LEDs need series resistors);
+//           SSD1306 128x32 OLED (optional) on SDA GPIO21, SCL GPIO22, shows the states and IP.
+// Libraries (Library Manager): "Adafruit GFX Library", "Adafruit SSD1306". WiFi, WebServer and Wire ship with the ESP32 core.
+// Configure: copy secrets.example.h to secrets.h and set WIFI_SSID and WIFI_PASSWORD.
+// Limits:   no authentication: trusted network only. LED state is not saved; all LEDs start off. Wi-Fi retry every 10 s.
+
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <pgmspace.h>
@@ -15,6 +25,7 @@ const char* password = WIFI_PASSWORD;
 #define OLED_RESET    -1
 #define OLED_ADDR     0x3C
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+bool displayOk = false;   // false if the OLED did not answer; the LED server does not need it
 
 // LED pin assignments
 const int redLedPin   = 25;
@@ -74,15 +85,32 @@ static const char htmlPage[] PROGMEM = R"rawliteral(
     <span class="slider"></span>
   </label></p>
   <script>
+    // State changes are POST; if the board does not confirm, put the switch back.
     function toggleLED(color, state) {
-      fetch(`/${color}/${state ? 'on' : 'off'}`);
+      var box = document.getElementById(color + 'Switch');
+      fetch('/' + color + '/' + (state ? 'on' : 'off'), {method: 'POST'})
+        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); })
+        .catch(function() { box.checked = !state; });
     }
+    // Pick up changes made by other clients.
+    function syncState() {
+      fetch('/state')
+        .then(function(r) { return r.json(); })
+        .then(function(j) {
+          ['red', 'green', 'blue'].forEach(function(c) {
+            document.getElementById(c + 'Switch').checked = !!j[c];
+          });
+        })
+        .catch(function() {});
+    }
+    setInterval(syncState, 3000);
   </script>
 </body></html>
 )rawliteral";
 
 // OLED IP + status display
 void updateOLED() {
+  if (!displayOk) return;
   display.clearDisplay();
   display.setCursor(0, 0);
   display.printf("Red:   %s\n", redState   ? "ON" : "OFF");
@@ -109,6 +137,14 @@ void setLEDState(int pin, bool& state, bool newState) {
   server.send(200, "text/plain", newState ? "ON" : "OFF");
 }
 
+// Current LED states as JSON, polled by the page
+void handleState() {
+  String json = String("{\"red\":") + (redState ? "true" : "false") +
+                ",\"green\":" + (greenState ? "true" : "false") +
+                ",\"blue\":" + (blueState ? "true" : "false") + "}";
+  server.send(200, "application/json", json);
+}
+
 // Individual handlers
 void handleRedOn()    { setLEDState(redLedPin,   redState,   true); }
 void handleRedOff()   { setLEDState(redLedPin,   redState,   false); }
@@ -121,16 +157,18 @@ void setup() {
   Serial.begin(115200);
   Wire.begin(21, 22);
 
-  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
-    Serial.println("OLED init failed");
-    while (true) delay(1000);
+  displayOk = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR);
+  if (!displayOk) {
+    Serial.println("OLED init failed; continuing without display");
   }
 
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(0, 0);
-  display.println("Connecting WiFi...");
-  display.display();
+  if (displayOk) {
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(0, 0);
+    display.println("Connecting WiFi...");
+    display.display();
+  }
 
   pinMode(redLedPin,   OUTPUT);
   pinMode(greenLedPin, OUTPUT);
@@ -151,21 +189,24 @@ void setup() {
     ESP.restart();
   }
 
-  display.clearDisplay();
-  display.setCursor(0, 0);
-  display.println("WiFi Connected");
-  display.print("IP: ");
-  display.println(WiFi.localIP());
-  display.display();
+  if (displayOk) {
+    display.clearDisplay();
+    display.setCursor(0, 0);
+    display.println("WiFi Connected");
+    display.print("IP: ");
+    display.println(WiFi.localIP());
+    display.display();
+  }
 
   // Route setup
-  server.on("/",         handleRoot);
-  server.on("/red/on",   handleRedOn);
-  server.on("/red/off",  handleRedOff);
-  server.on("/green/on", handleGreenOn);
-  server.on("/green/off",handleGreenOff);
-  server.on("/blue/on",  handleBlueOn);
-  server.on("/blue/off", handleBlueOff);
+  server.on("/",         HTTP_GET, handleRoot);
+  server.on("/state",    HTTP_GET, handleState);
+  server.on("/red/on",   HTTP_POST, handleRedOn);
+  server.on("/red/off",  HTTP_POST, handleRedOff);
+  server.on("/green/on", HTTP_POST, handleGreenOn);
+  server.on("/green/off",HTTP_POST, handleGreenOff);
+  server.on("/blue/on",  HTTP_POST, handleBlueOn);
+  server.on("/blue/off", HTTP_POST, handleBlueOff);
   server.begin();
 
   Serial.println("Web server started");
@@ -175,6 +216,11 @@ void setup() {
 }
 
 void loop() {
-  if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
+  // one reconnect try every 10 s, not one per loop pass
+  static unsigned long lastReconnect = 0;
+  if (WiFi.status() != WL_CONNECTED && millis() - lastReconnect > 10000) {
+    lastReconnect = millis();
+    WiFi.reconnect();
+  }
   server.handleClient();
 }

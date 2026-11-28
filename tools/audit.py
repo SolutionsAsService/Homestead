@@ -32,8 +32,8 @@ GREEN, AMBER, RUST, BLUE = "#1E6B4A", "#8A5200", "#B3261E", "#1F5FA8"
 HERO = "#103D2B"   # the bench the board sits on
 PANEL, PIX_Y, PIX_B, GOLD = "#0B0E0C", "#FFC247", "#5BC8FF", "#D9A441"
 WORDS = "no one two three four five six seven eight nine ten eleven twelve".split()
-VIOLET = "#6B3FA0"
-HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE, "violet": VIOLET}
+VIOLET, TEAL = "#6B3FA0", "#0E7490"
+HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE, "violet": VIOLET, "teal": TEAL}
 WOODCOL = "#5A3A1E"   # the cabinet
 # one hue per section of the homestead
 SECTIONS = {"code": ("Code", BLUE), "wood": ("Wood", AMBER), "garden": ("Garden", GREEN), "soil": ("Soil", VIOLET), "coop": ("Coop", RUST)}

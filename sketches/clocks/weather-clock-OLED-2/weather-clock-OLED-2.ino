@@ -1,9 +1,20 @@
+/*
+  Weather clock with icon (4 lines)
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, SDA GPIO21, SCL GPIO22.
+  Line 1 12 h time and date (NTP, US Mountain Time with DST), line 2 temperature in C and F,
+  line 3 description plus a small weather icon, line 4 humidity and wind (m/s). Weather from
+  OpenWeatherMap (Taos, HTTPS, every 10 min); NTP re-sync every 30 min; Wi-Fi re-joined if it drops.
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY.
+  Limits: HTTPS uses setInsecure() (encrypted, server certificate not verified).
+*/
 // 4 Line Weather Clock - Time, Date Temp (F+C), Weather, Humidity, Wind Speed
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <Adafruit_GFX.h>
@@ -17,7 +28,7 @@ const char* city       = "Taos";
 const char* country    = "US";
 const char* owmApiKey  = OWM_API_KEY;
 const char* ntpServer  = "pool.ntp.org";
-const char* timezone   = "MST7MDT"; // Mountain Standard/Daylight Time
+const char* timezone   = "MST7MDT,M3.2.0,M11.1.0"; // Mountain time with US DST rule
 
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL; // 10 min
@@ -48,7 +59,7 @@ String  iconCode    = "";
 void connectWiFi();
 void ensureWiFi();
 bool syncTimeBlocking();
-void fetchWeather();
+bool fetchWeather();
 void retryWeatherFetch();
 void retryTimeSync();
 void drawDisplay();
@@ -109,21 +120,24 @@ void ensureWiFi() {
 }
 
 bool syncTimeBlocking() {
-  Serial.println("Syncing NTP time…");
-  configTzTime(timezone, ntpServer);
+  Serial.println("Synchronizing NTP time (blocking)...");
+  configTzTime(timezone, ntpServer);   // sets the POSIX time zone and starts NTP (configTime(0,0,...) would reset the zone to UTC)
+
   struct tm tm;
-  int retries = 0;
-  while (!getLocalTime(&tm, 10000) && retries < 3) {
-    Serial.printf("  retrying NTP (%d/3)…\n", retries+1);
-    delay(2000);
-    retries++;
+  bool ok = false;
+  for (int attempt = 1; attempt <= 3 && !ok; attempt++) {   // at most about 15 s in total
+    ok = getLocalTime(&tm, 5000);
+    if (!ok) Serial.printf("Retrying NTP synchronization (%d/3)...\n", attempt);
   }
-  if (retries == 3) {
-    Serial.println("NTP sync failed");
+
+  if (!ok) {
+    Serial.println("NTP synchronization failed after 3 attempts.");
+    lastNTP = millis() - NTP_INTERVAL + 60000UL;   // try again in 1 minute, not on every loop pass
     return false;
   }
-  Serial.printf("Time now: %04d-%02d-%02d %02d:%02d:%02d\n",
-                tm.tm_year+1900, tm.tm_mon+1, tm.tm_mday,
+
+  Serial.printf("Time synchronized: %04d-%02d-%02d %02d:%02d:%02d\n",
+                tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                 tm.tm_hour, tm.tm_min, tm.tm_sec);
   lastNTP = millis();
   return true;
@@ -135,52 +149,50 @@ void retryTimeSync() {
   }
 }
 
-void fetchWeather() {
+bool fetchWeather() {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("No Wi‑Fi—skipping weather");
-    return;
+    Serial.println("No Wi-Fi: skipping weather update");
+    return false;
   }
-  String url = String("http://api.openweathermap.org/data/2.5/weather?q=")
-               + city + "," + country
-               + "&units=metric&appid=" + owmApiKey;
+
+  String url = String("https://api.openweathermap.org/data/2.5/weather?q=")
+             + city + "," + country + "&units=metric&appid=" + owmApiKey;
+
+  WiFiClientSecure client;
+  client.setInsecure();   // key is encrypted; server certificate not verified
   HTTPClient http;
-  http.begin(url);
+  http.setTimeout(8000);
+  http.begin(client, url);
+  bool ok = false;
   int code = http.GET();
   if (code == HTTP_CODE_OK) {
     String body = http.getString();
     DynamicJsonDocument doc(4096);
-    if (!deserializeJson(doc, body)) {
+    DeserializationError err = deserializeJson(doc, body);
+    if (!err) {
       tempC       = doc["main"]["temp"].as<float>();
       tempF       = tempC * 9.0 / 5.0 + 32.0;
       humidity    = doc["main"]["humidity"].as<int>();
       windSpeed   = doc["wind"]["speed"].as<float>();
-      weatherDesc = String((const char*)doc["weather"][0]["description"])
-                       .substring(0, 16);
-      iconCode    = String((const char*)doc["weather"][0]["icon"]);
-      Serial.println("Weather updated");
+      weatherDesc = String(doc["weather"][0]["description"] | "").substring(0, 16);
+      iconCode    = String(doc["weather"][0]["icon"] | "");
+      Serial.println("Weather data updated successfully");
+      ok = true;
     } else {
-      Serial.println("JSON parse error");
+      Serial.print("JSON parsing error: ");
+      Serial.println(err.c_str());
     }
   } else {
-    Serial.printf("HTTP error: %d\n", code);
+    Serial.printf("HTTP request failed with error code: %d\n", code);
   }
   http.end();
-  lastWeather = millis();
+  return ok;
 }
 
+// Called when a refresh is due: lastWeather moves only on success; a failure retries in 30 s
 void retryWeatherFetch() {
-  int retries = 0;
-  unsigned long before = lastWeather;   // fetchWeather() stamps lastWeather on every attempt, so compare with the old value
-  while (retries < 3 && lastWeather == before) {
-    fetchWeather();
-    if (lastWeather != before) break;
-    Serial.printf("  retrying weather (%d/3)…\n", retries+1);
-    delay(2000);
-    retries++;
-  }
-  if (retries == 3) {
-    Serial.println("Weather fetch failed");
-  }
+  if (fetchWeather()) lastWeather = millis();
+  else lastWeather = millis() - WEATHER_INTERVAL + 30000UL;
 }
 
 void drawDisplay() {

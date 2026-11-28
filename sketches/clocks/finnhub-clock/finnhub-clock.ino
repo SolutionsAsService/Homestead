@@ -1,8 +1,20 @@
+/*
+  Finnhub stock and weather clock (Powered by Finnhub, https://finnhub.io)
+  Board: ESP32. Display: SSD1306 128x32 OLED, I2C 0x3C, default pins (SDA GPIO21, SCL GPIO22).
+  Line 1 time/date (NTP, US Mountain Time with DST), line 2 Taos temperature (F) and description,
+  line 3 humidity and wind (mph) from OpenWeatherMap every 10 min (HTTPS), line 4 a scrolling
+  price line for AAPL GOOGL MSFT AMZN TSLA NFLX from Finnhub (one symbol every 10 s, so each
+  symbol refreshes once a minute: 6 calls/min of the free 60/min).
+  Libraries (Library Manager): ArduinoJson (v6 or v7), Adafruit SSD1306, Adafruit GFX Library.
+  Configure: secrets.h with WIFI_SSID, WIFI_PASSWORD, OWM_API_KEY, FINNHUB_API_KEY.
+  Limits: HTTPS uses setInsecure() (encrypted, server certificate not verified).
+*/
 // Finance Clock with Finnhub API – Powered by Finnhub  
 // Attribution required by Finnhub: https://finnhub.io
 
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <Wire.h>
@@ -18,7 +30,7 @@ const char* country    = "US";
 const char* owmKey     = OWM_API_KEY;
 const char* fhKey      = FINNHUB_API_KEY;
 const char* ntpServer  = "pool.ntp.org";
-const char* timezone   = "MST7MDT";  // Mountain Standard/Daylight Time
+const char* timezone   = "MST7MDT,M3.2.0,M11.1.0";  // Mountain time with US DST rule
 
 // —— Intervals —— //
 const unsigned long WEATHER_INTERVAL = 10UL * 60UL * 1000UL;  // 10 min
@@ -45,9 +57,12 @@ const char* symbols[] = {
   "AAPL", "GOOGL", "MSFT", "AMZN", "TSLA", "NFLX"
 };
 const uint8_t symbolCount = sizeof(symbols) / sizeof(symbols[0]);
+String quotes[sizeof(symbols) / sizeof(symbols[0])];   // last good "SYM:$price" per symbol
+uint8_t stockIdx = 0;                                  // next symbol to fetch
 
 // ── Prototypes ───────────────────────────────────
 void connectWiFi();
+void ensureWiFi();
 bool syncTime();
 void fetchWeather();
 void fetchStocks();
@@ -65,14 +80,15 @@ void setup() {
   connectWiFi();
   syncTime();            // initial NTP sync
   fetchWeather();        // immediate weather
-  fetchStocks();         // immediate stocks
+  for (uint8_t i = 0; i < symbolCount; i++) fetchStocks();   // immediate stocks (one symbol per call)
 }
 
 void loop() {
+  ensureWiFi();
   unsigned long now = millis();
   if (now - lastNTP     > NTP_INTERVAL)     syncTime();
   if (now - lastWeather > WEATHER_INTERVAL) fetchWeather();
-  if (now - lastStock   > STOCK_INTERVAL)   fetchStocks();
+  if (now - lastStock   > STOCK_INTERVAL / symbolCount) fetchStocks();   // one symbol per pass keeps the scroll moving
   drawDisplay();
   delay(100);
 }
@@ -95,6 +111,17 @@ void connectWiFi() {
   }
 }
 
+// Re-join Wi-Fi if the link dropped (tried at most every 15 s)
+void ensureWiFi() {
+  static unsigned long lastTry = 0;
+  if (WiFi.status() == WL_CONNECTED) return;
+  if (millis() - lastTry < 15000UL) return;
+  lastTry = millis();
+  Serial.println("WiFi down, reconnecting");
+  WiFi.disconnect();
+  WiFi.begin(ssid, password);
+}
+
 bool syncTime() {
   Serial.println("Syncing NTP…");
   configTzTime(timezone, ntpServer);
@@ -111,11 +138,15 @@ bool syncTime() {
 
 // ── Fetch Weather (Imperial) ─────────────────────
 void fetchWeather() {
-  if (WiFi.status() != WL_CONNECTED) return;
-  String url = String("http://api.openweathermap.org/data/2.5/weather?q=")
+  if (WiFi.status() != WL_CONNECTED) {
+    lastWeather = millis() - WEATHER_INTERVAL + 30000UL;   // no Wi-Fi: retry in 30 s
+    return;
+  }
+  String url = String("https://api.openweathermap.org/data/2.5/weather?q=")
              + city + "," + country
              + "&units=imperial&appid=" + owmKey;
-  HTTPClient http; http.begin(url);
+  WiFiClientSecure client; client.setInsecure();   // key is encrypted; server certificate not verified
+  HTTPClient http; http.setTimeout(8000); http.begin(client, url);
   int code = http.GET();
   if (code == HTTP_CODE_OK) {
     String body = http.getString();
@@ -135,35 +166,40 @@ void fetchWeather() {
   lastWeather = millis();
 }
 
-// ── Fetch Stocks & Prepare Scroll ────────────────
+// ── Fetch ONE Stock per call & rebuild the scroll ─
 void fetchStocks() {
   if (WiFi.status() != WL_CONNECTED) return;
-  scrollText = "";
-  for (uint8_t i = 0; i < symbolCount; i++) {
-    const char* s = symbols[i];
-    String url = String("https://finnhub.io/api/v1/quote?symbol=")
-               + s + "&token=" + fhKey;                // Finnhub quote
-    HTTPClient http; http.begin(url);
-    int code = http.GET();
-    if (code == HTTP_CODE_OK) {
-      String body = http.getString();
-      DynamicJsonDocument doc(512);
-      if (!deserializeJson(doc, body)) {
-        float price = doc["c"].as<float>();             // current price
-        scrollText += String(s) + ":$" + String(price,2) + "   ";
-      }
-    } else {
-      Serial.printf("[HTTP] Stock err %d for %s\n", code, s);
+  const char* s = symbols[stockIdx];
+  uint8_t idx = stockIdx;
+  stockIdx = (stockIdx + 1) % symbolCount;
+  String url = String("https://finnhub.io/api/v1/quote?symbol=")
+             + s + "&token=" + fhKey;                // Finnhub quote (URL holds the key: never printed)
+  WiFiClientSecure client; client.setInsecure();     // encrypted; server certificate not verified
+  HTTPClient http; http.setTimeout(8000); http.begin(client, url);
+  int code = http.GET();
+  if (code == HTTP_CODE_OK) {
+    String body = http.getString();
+    DynamicJsonDocument doc(512);
+    if (!deserializeJson(doc, body)) {
+      float price = doc["c"].as<float>();             // current price
+      if (price > 0) quotes[idx] = String(s) + ":$" + String(price, 2) + "   ";
     }
-    http.end();
-    delay(150);  // ≤60 calls/min
+  } else {
+    Serial.printf("[HTTP] Stock err %d for %s\n", code, s);
   }
-  // compute scroll width
+  http.end();
+  lastStock = millis();
+
+  // Rebuild the scroll text from the last good quotes (a failed call keeps the old one)
+  String newText = "";
+  for (uint8_t i = 0; i < symbolCount; i++) newText += quotes[i];
+  bool wasEmpty = (scrollText.length() == 0);
+  scrollText = newText;
   int16_t x1, y1; uint16_t w, h;
   display.setTextSize(1);
   display.getTextBounds(scrollText, 0, 0, &x1, &y1, &w, &h);
-  scrollW = w; scrollX = SCREEN_WIDTH;
-  lastStock = millis();
+  scrollW = w;
+  if (wasEmpty) scrollX = SCREEN_WIDTH;
 }
 
 // ── Draw All Lines ───────────────────────────────
@@ -174,7 +210,7 @@ void drawDisplay() {
 
   // Line 1: Time & Date
   struct tm tm; char buf1[20];
-  if (getLocalTime(&tm)) {
+  if (getLocalTime(&tm, 0)) {   // 0 ms timeout: never stall the scroll
     strftime(buf1, sizeof(buf1), "%I:%M %p %m-%d-%y", &tm);
   } else {
     strcpy(buf1, "Time N/A");

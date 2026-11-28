@@ -1,3 +1,14 @@
+// Joystick Shifts Sand Pattern
+// A fixed 8x8 bit pattern on an 8x8 LED matrix is rotated (with wraparound) left/right/
+// up/down while the joystick is held off-centre, one step per 150 ms. There is no sand
+// physics: the pattern only rotates. Joystick centre is calibrated at power-up.
+// Board: Arduino-compatible board with a 10-bit ADC (Uno/Nano class).
+// Wiring: joystick X on A0, Y on A1 (keep it centred while the board starts);
+//   Adafruit 8x8 matrix with HT16K33 backpack on I2C at 0x70; LED_BUILTIN blinks 3x at start.
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit LED Backpack Library.
+// Limits: up/down and left/right polarity vs the matrix orientation is not verified;
+//   Serial (9600) prints only when a direction changes.
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_LEDBackpack.h>
@@ -9,9 +20,12 @@ Adafruit_8x8matrix matrix = Adafruit_8x8matrix();
 const int joyX = A0;
 const int joyY = A1;
 
-// Deadzone for joystick
-const int DEADZONE_LOW = 400;
-const int DEADZONE_HIGH = 600;
+// Deadzone for joystick: +/- DEADBAND around the centre read at start-up (10-bit ADC)
+const int DEADBAND = 100;
+int centerX = 512;
+int centerY = 512;
+int lastXDir = 0;
+int lastYDir = 0;
 
 // Sand map: 8x8 array
 byte sand[8] = {
@@ -41,6 +55,17 @@ void setup() {
   matrix.writeDisplay();
   pinMode(joyX, INPUT);
   pinMode(joyY, INPUT);
+
+  // Calibrate the centre: average 16 readings with the stick at rest
+  long sx = 0, sy = 0;
+  for (int i = 0; i < 16; i++) {
+    sx += analogRead(joyX);
+    sy += analogRead(joyY);
+    delay(5);
+  }
+  centerX = sx / 16;
+  centerY = sy / 16;
+  drawSand();
 }
 
 // Blink function: count = number of blinks, delayMs = blink speed
@@ -85,26 +110,33 @@ void loop() {
   int yDir = 0;
 
   // Determine joystick direction with deadzone
-  if (xVal < DEADZONE_LOW) xDir = -1;
-  else if (xVal > DEADZONE_HIGH) xDir = 1;
+  if (xVal < centerX - DEADBAND) xDir = -1;
+  else if (xVal > centerX + DEADBAND) xDir = 1;
 
-  if (yVal < DEADZONE_LOW) yDir = -1;
-  else if (yVal > DEADZONE_HIGH) yDir = 1;
+  if (yVal < centerY - DEADBAND) yDir = -1;
+  else if (yVal > centerY + DEADBAND) yDir = 1;
 
-  // Debug joystick readings
-  Serial.print("X: "); Serial.print(xVal);
-  Serial.print(" | Y: "); Serial.print(yVal);
-  Serial.print(" | xDir: "); Serial.print(xDir);
-  Serial.print(" | yDir: "); Serial.println(yDir);
+  // Debug output only when the direction changes (printing every pass slowed the loop)
+  if (xDir != lastXDir || yDir != lastYDir) {
+    Serial.print("X: "); Serial.print(xVal);
+    Serial.print(" | Y: "); Serial.print(yVal);
+    Serial.print(" | xDir: "); Serial.print(xDir);
+    Serial.print(" | yDir: "); Serial.println(yDir);
+    lastXDir = xDir;
+    lastYDir = yDir;
+  }
 
   // Move sand at intervals
   if (millis() - lastMoveTime > moveInterval) {
     if (xDir != 0) shiftSandX(xDir);
     if (yDir != 0) shiftSandY(yDir);
     lastMoveTime = millis();
+    if (xDir != 0 || yDir != 0) drawSand();   // redraw only when the pattern moved
   }
+}
 
-  // Display sand
+// Display sand
+void drawSand() {
   matrix.clear();
   for (int row = 0; row < 8; row++) {
     for (int col = 0; col < 8; col++) {

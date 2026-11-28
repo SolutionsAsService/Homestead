@@ -28,16 +28,24 @@ SOURCES = {
     "missouri": ("Vegetable Planting Calendar (G6201), Table 1: Planning and planting guides", "University of Missouri Extension", "https://extension.missouri.edu/publications/g6201/2"),
     "umd": ("Housing Requirements", "University of Maryland Extension", "https://extension.umd.edu/resource/housing-requirements"),
     "osu": ("Backyard Chicken Coop Design (EC 1644)", "Oregon State University Extension", "https://extension.oregonstate.edu/catalog/ec-1644-living-land-backyard-chicken-coop-design"),
+    "alabama": ("Soil Temperature Conditions for Vegetable Seed Germination (ANR-1061)", "Alabama Cooperative Extension System", "https://www.aces.edu/wp-content/uploads/2023/03/ANR-1061_SoilTemperatureConditionsforVegetableSeedGermination_030623bL-G.pdf"),
+    "csu": ("Storing Vegetable and Flower Seeds, Table 1", "Colorado State University Extension", "https://extension.colostate.edu/resource/storing-vegetable-and-flower-seeds/"),
+    "ec819": ("Growing Tree Fruits and Nuts in the Home Orchard (EC 819), Table 1", "Oregon State University Extension", "https://extension.oregonstate.edu/sites/default/files/catalog/auto/EC819.pdf"),
+    "cce": ("Safe Minimum Internal Temperature Chart for Cooking (last reviewed September 19, 2023)", "Cornell Cooperative Extension", "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/65115/Cook_to_a_Safe_Minimum_Internal_Temperature.pdf?1705503857"),
+    "umn": ("Storage times for food in the refrigerator and freezer", "University of Minnesota Extension", "https://extension.umn.edu/preserving-and-preparing/storage-times-food-refrigerator-and-freezer"),
 }
 
 
 def get(key):
     CACHE.mkdir(parents=True, exist_ok=True)
     url = SOURCES[key][2]
-    f = CACHE / (key + (".pdf" if url.endswith(".pdf") else ".html"))
+    f = CACHE / (key + (".pdf" if ".pdf" in url else ".html"))
     if not f.exists():
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        f.write_bytes(urllib.request.urlopen(req, timeout=60).read())
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            f.write_bytes(urllib.request.urlopen(req, timeout=60).read())
+        except Exception:   # some hosts redirect in ways urllib will not follow through a proxy: curl does
+            subprocess.run(["curl", "-sSL", "-m", "60", "-A", UA, "-o", str(f), url], check=True)
     return f
 
 
@@ -189,8 +197,136 @@ def coop():
           "note": "Not advice for your flock: breed, climate and local rules change what is right."})
 
 
+def germination():
+    t = text_of("alabama")
+    items = []
+    for ln in t.splitlines():
+        m = re.match(r"^\s*([A-Z][A-Za-z, ]+?)\s{2,}(\d+)\s+(\d+–\d+)\s+(\d+)\s+(\d+)\s*$", ln)
+        if m:
+            name, mn, rng, mx, opt = m.groups()
+            items.append({"name": name.strip(), "min_f": int(mn), "optimum_range_f": rng, "max_f": int(mx), "optimum_f": int(opt), "source": "s1", "quote": f"{name.strip()} | {mn} | {rng} | {mx} | {opt}"})
+    assert len(items) >= 25, len(items)
+    assert "Soil Temperature (°F)" in t and "Minimum" in t and "Optimum Range" in t
+    dump("data/garden/germination.yaml", "Soil temperature for vegetable seed germination", [("s1", "alabama")], items,
+         {"dataset": "germination", "title": "Soil temperature for vegetable seed germination", "description": "Minimum, optimum range, maximum and single optimum soil temperature in degrees Fahrenheit for germination, from Table 1 of an Alabama Extension publication (for vegetable crops grown in Alabama). The quote column is the table row: crop | minimum | optimum range | maximum | optimum.",
+          "note": "Other states publish slightly different ranges; use this as a guide to when soil is warm enough, and check a thermometer, not the calendar."})
+
+
+def seeds():
+    tb = Table()
+    tb.feed(get("csu").read_text(encoding="utf-8", errors="replace"))
+    items = []
+    for r in tb.rows:
+        if len(r) >= 5 and re.fullmatch(r"\d+", r[1].strip()) and re.fullmatch(r"\d+", r[4].strip()) and r[0].strip():
+            n = r[0].strip()
+            items.append({"name": n, "min_germination_pct": int(r[1]), "seeds_per_gram": r[2].strip(), "seeds_per_ounce": r[3].strip(), "longevity_years": int(r[4]), "source": "s1", "quote": " | ".join(c.strip() for c in r[:5])})
+    assert len(items) >= 30, len(items)
+    dump("data/garden/seed-storage.yaml", "Vegetable seed storage life", [("s1", "csu")], items,
+         {"dataset": "seeds", "title": "Vegetable seed storage life", "description": "Federal and Colorado minimum germination, average seeds per gram and per ounce, and relative longevity in years for selected vegetable seed, from Table 1 of a Colorado State Extension fact sheet. The fact sheet says vegetable seeds keep a year without appreciable loss and can be kept 10 or more years under proper conditions: dry seed and cool storage matter most.",
+          "note": "Relative longevity is a rough guide for seed stored under good conditions; the fact sheet's own advice is to test old seed before relying on it."})
+
+
+def orchard():
+    t = norm(text_of("ec819"))
+    i = t.index("Table 1. Growing areas and management for Oregon tree fruits and nuts")
+    j = t.index("a The vigor of the variety", i)
+    tab = t[i:j]
+    rows = [("Apples", "1–4", "5–40", "Yes", "2–10", "fruit"), ("Apricots", "2", "15–25", "Some varieties", "6–7", "fruit"), ("Cherries, sour", "1–4", "14–20", "No", "3–5", "fruit"), ("Cherries, sweet", "1, 2, 4", "20–35", "Yes", "6–7", "fruit"),
+            ("Figs", "1", "12–20", "No", "5–6", "fruit"), ("Papaws", "1, 2", "15–20", "Yes", "12–14", "fruit"), ("Peaches and nectarines", "1, 2", "12–15", "No", "4–5", "fruit"), ("Pears", "1, 2", "10–20", "Yes", "5–7", "fruit"),
+            ("Persimmons", "1, 2", "15–20", "Yes", "8–10", "fruit"), ("Plums and prunes", "1–4", "10–20", "Some varieties", "3–5", "fruit"), ("Almonds", "1", "15–20", "Some varieties", "3–5", "nut"), ("Butternuts", "1–4", "30–40", "Yes", "3–5", "nut"),
+            ("Chestnuts", "1, 2, 4", "20–40", "Yes", "5–7", "nut"), ("Hazelnuts", "1, 4", "15–20", "Yes", "5–6", "nut"), ("Hickory", "1–4", "20–40", "Yes", "10–14", "nut"), ("Walnuts, black", "1–4", "30–40", "No", "10–12", "nut"), ("Walnuts, English", "1, 2c", "40–50", "No", "10–12", "nut")]
+    items = []
+    for name, areas, space, pollen, years, kind in rows:
+        frag = f"{areas} {space} {pollen} {years}"
+        first = name.split(" and ")[0] if " and " in name else name
+        assert first in tab, name
+        assert frag in tab, frag
+        items.append({"name": name, "kind": kind, "areas_best_suited": areas, "space_per_tree_ft": space, "pollenizer_needed": pollen, "years_to_bearing": years, "source": "s1", "quote": f"{name} {frag}"})
+    dump("data/garden/orchard.yaml", "Fruit and nut trees: spacing and years to bearing", [("s1", "ec819")], items,
+         {"dataset": "orchard", "title": "Fruit and nut trees: spacing and years to bearing", "description": "Space per tree in feet, whether another tree is needed for pollination, and approximate years to bearing for tree fruits and nuts, from Table 1 of an Oregon State Extension publication written for Oregon's growing areas. The source notes that variety, rootstock and pruning also decide the space a tree needs.",
+          "note": "Areas are Oregon's: 1 is the western valleys, 2 the mid-Columbia and eastern basins, 3 mountain valleys and plateau, 4 the coast. Outside Oregon use your own extension service's list."})
+
+
+def safe_temps():
+    t = norm(text_of("cce"))
+    rows = [
+        ("Beef, bison, veal, goat and lamb", "Steaks, roasts, chops", "145°F (63°C)", "Steaks, roasts, chops 145°F (63°C)", "Rest time: 3 minutes"),
+        ("Beef, bison, veal, goat and lamb", "Ground meat and sausage", "160°F (71°C)", "Ground meat and sausage 160°F (71°C)", None),
+        ("Casseroles", "Meat and meatless", "165°F (74°C)", "Meat and meatless 165°F (74°C)", None),
+        ("Chicken, turkey and other poultry", "Whole bird, breasts, legs, thighs, wings, ground poultry, giblets, sausage, stuffing inside poultry", "165°F (74°C)", ["All: whole bird, breasts, legs, 165°F (74°C)", "giblets, sausage, and stuffing inside poultry"], None),
+        ("Eggs", "Egg dishes (such as frittata, quiche)", "160°F (71°C)", "Egg dishes (such as frittata, 160°F (71°C) quiche)", None),
+        ("Eggs", "Raw eggs", "Cook until yolk and white are firm", "Cook until yolk and white are firm", None),
+        ("Ham", "Raw ham", "145°F (63°C)", "Raw ham 145°F (63°C)", "Rest time: 3 minutes"),
+        ("Ham", "Precooked ham (to reheat)", "165°F (74°C)", "Precooked ham (to reheat) 165°F (74°C)", "Reheat cooked hams packaged in USDA-inspected plants to 140°F (60°C)"),
+        ("Leftovers", "Any type", "165°F (74°C)", "Any type 165°F (74°C)", None),
+        ("Pork", "Steaks, roasts, chops", "145°F (63°C)", "Steaks, roasts, chops 145°F (63°C)", "Rest time: 3 minutes"),
+        ("Pork", "Ground meat and sausage", "160°F (71°C)", "Ground meat and sausage 160°F (71°C)", None),
+        ("Rabbit and venison", "Wild or farm-raised", "160°F (71°C)", "Wild or farm-raised 160°F (71°C)", None),
+        ("Seafood", "Fish (whole or filet)", "145°F (63°C) or cook until flesh is no longer translucent and separates easily with a fork", ["Fish (whole or filet), such as 145°F (63°C) or cook until", "flesh is no longer translucent", "and separates easily with a fork"], None),
+        ("Seafood", "Shrimp, lobster, crab, and scallops", "Cook until flesh is pearly or white, and opaque", ["Shrimp, lobster, crab, and Cook until flesh is pearly or", "scallops white, and opaque"], None),
+        ("Seafood", "Clams, oysters, mussels", "Cook until shells open during cooking", "Cook until shells open during cooking", None),
+    ]
+    items = []
+    for food, kind, temp, frag, note in rows:
+        parts = frag if isinstance(frag, list) else [frag]
+        for part in parts:
+            assert norm(part) in t, part
+        if note:
+            assert norm(note) in t, note
+        items.append({"name": f"{food}: {kind}", "food": food, "type": kind, "internal_temperature": temp, "note": note, "source": "s1", "quote": " … ".join(parts) + (f" ({note})" if note else "")})
+    dump("data/kitchen/safe-temps.yaml", "Safe minimum internal cooking temperatures", [("s1", "cce")], items,
+         {"dataset": "safe-temps", "title": "Safe minimum internal cooking temperatures", "description": "Minimum internal temperatures for cooked foods, in degrees Fahrenheit and Celsius, from a Cornell Cooperative Extension chart (last reviewed September 19, 2023). Measure with a food thermometer in the thickest part.",
+          "note": "A note beside a figure is the chart's own. This is a safety chart: check the current USDA chart if anything here looks out of date."})
+
+
+def storage():
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.head, self.cur, self.cell, self.rows, self.in_h = None, None, None, [], False
+            self.buf = ""
+
+        def handle_starttag(self, t, a):
+            if t in ("h2", "h3"):
+                self.in_h, self.buf = True, ""
+            if t == "tr":
+                self.cur = []
+            if t in ("td", "th"):
+                self.cell = ""
+
+        def handle_endtag(self, t):
+            if t in ("h2", "h3") and self.in_h:
+                self.head, self.in_h = html.unescape(self.buf).strip(), False
+            if t in ("td", "th") and self.cell is not None:
+                self.cur.append(html.unescape(self.cell).strip())
+                self.cell = None
+            if t == "tr" and self.cur is not None:
+                if len(self.cur) == 3 and self.head and self.cur[0] != "Product":
+                    self.rows.append((self.head, *self.cur))
+                self.cur = None
+
+        def handle_data(self, d):
+            if self.in_h:
+                self.buf += d
+            if self.cell is not None:
+                self.cell += d
+
+    p = P()
+    p.feed(get("umn").read_text(encoding="utf-8", errors="replace"))
+    t = norm(text_of("umn"))
+    items = []
+    for head, prod, fr, fz in p.rows:
+        q = f"{norm(prod)} {norm(fr)} {norm(fz)}"
+        assert norm(prod) in t and norm(fr) in t, q
+        items.append({"name": norm(prod), "category": head, "refrigerator_40f": norm(fr), "freezer_0f": norm(fz), "source": "s1", "quote": f"{norm(prod)} | {norm(fr)} | {norm(fz)}"})
+    assert len(items) >= 40, len(items)
+    dump("data/kitchen/storage.yaml", "Food storage times", [("s1", "umn")], items,
+         {"dataset": "storage", "title": "How long food keeps in the refrigerator and freezer", "description": "Storage times for food in a refrigerator at 40 degrees Fahrenheit and in a freezer at zero degrees Fahrenheit, grouped as the University of Minnesota Extension chart groups them. Freezer times are for quality; the source's own notes apply.",
+          "note": "A cell such as Opened: 3 weeks Unopened: Indefinitely is the source's text as printed."})
+
+
 if __name__ == "__main__":
-    for fn in (firewood, compost, garden, coop):
+    for fn in (firewood, compost, garden, coop, germination, seeds, orchard, safe_temps, storage):
         try:
             fn()
         except AssertionError as ex:

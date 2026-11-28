@@ -1,3 +1,12 @@
+// Falling Sand Matrix Test
+// Spawns grains at the top of an 8x8 LED matrix and drops them down or diagonally every
+// 150 ms (random left/right order). When the top row is full the matrix is cleared.
+// Board: Arduino-compatible board or ESP32.
+// Wiring: Adafruit 8x8 LED matrix with HT16K33 backpack on I2C at 0x70 (SDA/SCL pins of
+//   the board). On non-ESP32 boards analog pin 0 is left unconnected to seed the RNG.
+// Libraries (Library Manager): Adafruit GFX Library, Adafruit LED Backpack Library.
+// Nothing to configure. Limits: blocking delay(150) per frame (animation only).
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_LEDBackpack.h>
@@ -8,7 +17,11 @@ bool grid[8][8];
 
 void setup() {
   matrix.begin(0x70); // Default I2C address
+#if defined(ARDUINO_ARCH_ESP32)
+  randomSeed(esp_random());
+#else
   randomSeed(analogRead(0));
+#endif
 }
 
 void loop() {
@@ -16,6 +29,17 @@ void loop() {
   updatePhysics();
   drawGrid();
   delay(150);
+  if (topRowFull()) {          // pile reached the top: pause, then start over
+    delay(1000);
+    memset(grid, 0, sizeof(grid));
+  }
+}
+
+bool topRowFull() {
+  for (int col = 0; col < 8; col++) {
+    if (!grid[0][col]) return false;
+  }
+  return true;
 }
 
 void spawnSand() {
@@ -37,15 +61,18 @@ void updatePhysics() {
           grid[row][col] = false;
           grid[row + 1][col] = true;
         }
-        // Try down-left
-        else if (col > 0 && !grid[row + 1][col - 1]) {
-          grid[row][col] = false;
-          grid[row + 1][col - 1] = true;
-        }
-        // Try down-right
-        else if (col < 7 && !grid[row + 1][col + 1]) {
-          grid[row][col] = false;
-          grid[row + 1][col + 1] = true;
+        // Diagonals: try a random side first so piles do not lean one way
+        else {
+          int d1 = random(2) ? -1 : 1;
+          int c1 = col + d1;
+          int c2 = col - d1;
+          if (c1 >= 0 && c1 < 8 && !grid[row + 1][c1]) {
+            grid[row][col] = false;
+            grid[row + 1][c1] = true;
+          } else if (c2 >= 0 && c2 < 8 && !grid[row + 1][c2]) {
+            grid[row][col] = false;
+            grid[row + 1][c2] = true;
+          }
         }
       }
     }
