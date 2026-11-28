@@ -36,6 +36,7 @@ PCB, PCB_DARK, SILK = "#1E6B4A", "#154E36", "#F6F2E6"
 GREEN, AMBER, RUST, BLUE = "#1E6B4A", "#8A5200", "#B3261E", "#1F5FA8"
 HERO = "#103D2B"   # the bench the board sits on
 PANEL, PIX_Y, PIX_B, GOLD = "#0B0E0C", "#FFC247", "#5BC8FF", "#D9A441"
+WORDS = "no one two three four five six seven eight nine ten eleven twelve".split()
 HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE}
 
 
@@ -115,11 +116,14 @@ def sketches_on_disk():
     return sorted(str(p.relative_to(ROOT)) for p in ROOT.rglob("*.ino") if ".git" not in p.parts and "site" not in p.parts)
 
 
-def group_of(path, groups):
+def group_of(path, groups, needs_wifi=False):
     parent = str(pathlib.Path(path).parent.parent)  # the folder above the sketch's own folder
     for g in groups:
         ps = g["path"] if isinstance(g["path"], list) else [g["path"]]
         if parent in ps:
+            # Wi-Fi gadgets that sit loose in ESP/basic belong with the clocks, weather and markets sketches
+            if g["id"] == "basics" and needs_wifi:
+                return "clocks"
             return g["id"]
     return None
 
@@ -257,7 +261,7 @@ def layout(name, title, description, body, crumb=None):
 </main>
 <footer class="foot">
   <div class="wrap">
-    <p class="stamp"><strong>Hobby sketches.</strong> Written for ESP32 and Arduino boards and reviewed by reading: not every sketch has been compiled or run on hardware. Build at your own risk and read a sketch before you power it.</p>
+    <p class="stamp"><strong>Hobby sketches, unsupported.</strong> This review compiled and ran none of them: it is a read-through. Read a sketch before you power a board with it, and use it at your own risk.</p>
     <p class="fine"><a href="{GH}">Source on GitHub</a> · MIT licence · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
   </div>
 </footer>
@@ -270,7 +274,7 @@ def band(kicker, h1, plain):
     return f'<div class="band"><header class="page-head wrap"><p class="kicker">{kicker}</p><h1>{h1}</h1><p class="plain">{plain}</p></header></div>'
 
 
-STATUS = {"works as far as reading shows": ("Reads fine", "ok"), "has defects": ("Has defects", "bad"), "unclear": ("Unclear", "unk")}
+STATUS = {"works as far as reading shows": ("No defect seen", "ok"), "has defects": ("Defects found", "bad"), "unclear": ("Unclear", "unk")}
 
 
 def chips(items):
@@ -280,11 +284,13 @@ def chips(items):
 def sketch_card(s):
     label, cls = STATUS.get(s.get("status"), ("Unclear", "unk"))
     issues = s.get("issues", [])
+    if label == "Defects found" and any(i.get("fixed") for i in issues):
+        label = "Defects found, some fixed"
     det = ""
     if issues:
         rows = "".join(f'<li class="iss iss-{e(i["severity"])}"><span class="sev">{e(i["severity"])}</span> <span class="ln">line {i["line"]}</span>{' <span class="fixed">Fixed in this change</span>' if i.get("fixed") else ""} {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for i in issues)
         det = f'<details class="issues"><summary>{len(issues)} review finding{"s" if len(issues) != 1 else ""}</summary><ul>{rows}</ul></details>'
-    wifi = '<span class="tag">Wi-Fi</span>' if s.get("needs_wifi") else ""
+    wifi = ('<a class="tag tag-link" href="start.html#secrets">Wi-Fi + secrets.h</a>' if s.get("uses_secrets") else '<span class="tag">Wi-Fi</span>') if s.get("needs_wifi") else ""
     pins = f'<p class="pins"><strong>Pins:</strong> {e(s["pins"])}</p>' if s.get("pins") else ""
     sid = re.sub(r"[^a-z0-9]+", "-", pathlib.Path(s["path"]).stem.lower()).strip("-")
     return (f'<li class="sk" id="{sid}"><div class="sk-head"><h3>{e(s["title"])}</h3><span class="badge badge-{cls}">{label}</span>{wifi}</div>'
@@ -314,13 +320,14 @@ def page_index(groups, cat, count):
       <p class="kicker">ESP32 and Arduino sketches</p>
       <h1>Homestead</h1>
       <p class="lead">{count} small sketches for hobby boards, grouped by what they do: clocks and weather, web servers, RFID, email, mesh and games, almost all of them drawing on one small OLED. Each one is listed here with what it does, what it needs and what a review found.</p>
+      <p class="strap"><strong>Unsupported, uncompiled hobby sketches:</strong> read before you flash.</p>
       <p class="cta"><a class="btn" href="sketches.html">Browse all {count} sketches</a> <a class="btn btn-ghost" href="start.html">How to start</a></p>
     </div>
     <figure class="board-fig">{board(count)}<figcaption>Drawn flat from the part most sketches drive: a 128 x 32 SSD1306 OLED at I2C address 0x3C. The words on the screen are the pixels the page counts.</figcaption></figure>
   </div>
 </section>
 <section class="wrap block" aria-labelledby="g-h">
-  <h2 id="g-h">Twelve groups</h2>
+  <h2 id="g-h">{WORDS[len(groups)].capitalize()} groups</h2>
   <ul class="drawers">{drawers}</ul>
 </section>
 <section class="wrap block" aria-labelledby="o-h">
@@ -332,15 +339,21 @@ def page_index(groups, cat, count):
 
 def page_sketches(groups, cat, count):
     rows = ""
-    gt = {g["id"]: g["title"] for g in groups}
+    gt = {g["id"]: g.get("short", g["title"]) for g in groups}
     for s in sorted(cat, key=lambda s: (gt[s["group"]], s["title"])):
         label, cls = STATUS.get(s.get("status"), ("Unclear", "unk"))
         sid = re.sub(r"[^a-z0-9]+", "-", pathlib.Path(s["path"]).stem.lower()).strip("-")
         rows += (f'<tr><th scope="row"><a href="g-{s["group"]}.html#{sid}">{e(s["title"])}</a></th><td>{e(gt[s["group"]])}</td><td>{e(", ".join(h for h in s.get("hardware", []) if h not in ("ESP32", "Arduino")) or "none")}</td>'
-                 f'<td>{"yes" if s.get("needs_wifi") else "no"}</td><td><span class="badge badge-{cls}">{label}</span></td><td>{len(s.get("issues", []))}</td></tr>')
-    body = f"""{band("Sketches", f"All {count} sketches", "Every sketch in the repository in one table. Open a group for what each one does, its pins and the review findings.")}
+                 f'<td>{("yes + secrets.h" if s.get("uses_secrets") else "yes") if s.get("needs_wifi") else "no"}</td><td><span class="badge badge-{cls}">{label}</span></td><td>{len(s.get("issues", []))}</td></tr>')
+    body = f"""{band("Sketches", f"All {count} sketches", "54 of the repository's 55 sketches in one table (one email sketch is left out on purpose; see Start). Status is a by-reading review of the code as it was before the fixes: nothing was compiled or run. Open a group for what each one does, its pins and the review findings.")}
 <section class="wrap block">
-  <div class="tablewrap"><table class="all"><thead><tr><th scope="col">Sketch</th><th scope="col">Group</th><th scope="col">Add-on parts</th><th scope="col">Wi-Fi</th><th scope="col">Review</th><th scope="col">Findings</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <div class="filter"><label for="q">Filter</label> <input id="q" type="search" placeholder="weather, OLED, RFID, email..." autocomplete="off"> <label class="chk"><input id="wf" type="checkbox"> Wi-Fi sketches only</label> <span id="shown" aria-live="polite"></span></div>
+  <div class="tablewrap"><table class="all" id="t"><thead><tr><th scope="col">Sketch</th><th scope="col">Group</th><th scope="col">Add-on parts</th><th scope="col">Wi-Fi</th><th scope="col">Review</th><th scope="col">Findings</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <script>
+  (function(){{var q=document.getElementById('q'),w=document.getElementById('wf'),rows=[].slice.call(document.querySelectorAll('#t tbody tr')),out=document.getElementById('shown');
+  function go(){{var t=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){{var ok=(!t||r.textContent.toLowerCase().indexOf(t)>-1)&&(!w.checked||r.cells[3].textContent.indexOf('yes')===0);r.hidden=!ok;if(ok)n++}});out.textContent=n+' of '+rows.length+' shown'}}
+  q.addEventListener('input',go);w.addEventListener('change',go);go()}})();
+  </script>
 </section>"""
     return layout("sketches", f"All {count} Homestead sketches in one table", f"A table of every Homestead sketch: group, add-on parts, whether it needs Wi-Fi, its review status and how many findings.", body, crumb="Sketches")
 
@@ -350,6 +363,9 @@ def page_group(g, cat, groups):
     n = len(ss)
     bugs = sum(1 for s in ss for i in s.get("issues", []) if i["severity"] == "bug")
     cards = "".join(sketch_card(s) for s in ss)
+    def _sid(s_):
+        return re.sub(r"[^a-z0-9]+", "-", pathlib.Path(s_["path"]).stem.lower()).strip("-")
+    quick = "".join(f'<li><a href="#{_sid(s_)}">{e(s_["title"])}</a>{" <span class=\"mini\">Wi-Fi</span>" if s_.get("needs_wifi") else ""}</li>' for s_ in ss)
     others = "".join(f'<li><a href="g-{o["id"]}.html">{e(o["title"])}</a></li>' for o in groups if o["id"] != g["id"])
     extra = ""
     if g["id"] == "rfid":
@@ -357,7 +373,9 @@ def page_group(g, cat, groups):
     body = f"""{band("Group", e(g["title"]), e(g["blurb"]))}
 <section class="wrap block">
   <p class="count"><strong>{n}</strong> sketch{"es" if n != 1 else ""} · <strong>{bugs}</strong> bug finding{"s" if bugs != 1 else ""} from the review</p>
+  <p class="note">Status and findings come from a read-through by reviewers, who were AI assistants, of the code as it was before fixes; the repository owner's checks covered 13 findings. Treat each as a lead, not a proven fault. Nothing was compiled or run.</p>
   {extra}
+  <nav class="quick" aria-label="Sketches in this group"><ul>{quick}</ul></nav>
   <ul class="sks">{cards}</ul>
   <nav class="other" aria-label="Other groups"><h2>Other groups</h2><ul>{others}</ul></nav>
 </section>"""
@@ -532,7 +550,7 @@ def main():
         if p not in review:
             continue
         s = dict(review[p])
-        s["group"] = group_of(p, groups)
+        s["group"] = group_of(p, groups, bool(s.get("needs_wifi")))
         if s["group"] is None:
             bad.append(f"{p}: in no group")
             continue
@@ -548,6 +566,9 @@ def main():
     for g in groups:
         pages[f"g-{g['id']}"] = page_group(g, cat, groups)
     OUT.mkdir(exist_ok=True)
+    for old in OUT.glob("g-*.html"):   # a group that no longer exists must not linger
+        if old.stem not in pages:
+            old.unlink()
     for n in pages:
         pages[n] = re.sub(r"(?<=[A-Za-z])'(?=[a-z])", "’", pages[n])
         (OUT / f"{n}.html").write_text(pages[n], encoding="utf-8")
