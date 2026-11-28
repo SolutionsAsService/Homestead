@@ -1,0 +1,710 @@
+[
+ {
+  "path": "ESP/Server/BasicServer/BasicServer.ino",
+  "title": "Basic Web Server with OLED",
+  "purpose": "Connects to WiFi (20 s limit), shows status and IP on an OLED, and serves one static HTML page on port 80.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 51,
+    "severity": "risk",
+    "what": "If the OLED is missing or not at 0x3C the sketch hangs forever in for(;;) before WiFi or the server start, although the web server does not need the display.",
+    "fix": "Log the failure, set a displayOk flag and continue; guard display calls with it."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Server/CalcServer/CalcServer.ino",
+  "title": "Web Calculator Server",
+  "purpose": "Serves a calculator page and a /calculate endpoint returning JSON for + - * /, and shows the IP on an OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 103,
+    "severity": "bug",
+    "what": "String(float) prints 2 decimals and float has ~7 digits, so small results are wrong on screen: 1 / 1000 returns 0.00.",
+    "fix": "Use double and String(value, 6), or snprintf with %.6g, for equation and result."
+   },
+   {
+    "line": 81,
+    "severity": "risk",
+    "what": "toFloat() returns 0 for non-numeric input, so 'abc + 1' answers 1 with status 200.",
+    "fix": "Parse with strtod and check the end pointer; return 400 on invalid numbers."
+   },
+   {
+    "line": 104,
+    "severity": "risk",
+    "what": "Overflow or NaN (e.g. 3e38 * 10) is printed as inf/nan unquoted, which is invalid JSON and breaks response.json() in the page.",
+    "fix": "Check isfinite(result) and return 400 with an error body."
+   },
+   {
+    "line": 126,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials leave the board hanging in setup() forever.",
+    "fix": "Add a millis() deadline (e.g. 20 s), then show failure and restart or retry."
+   },
+   {
+    "line": 115,
+    "severity": "style",
+    "what": "while(1) halts the whole sketch if the OLED is absent, though the server does not depend on it.",
+    "fix": "Continue without the display."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Server/ThemedCalc/ThemedCalc.ino",
+  "title": "Web Calculator, Theme Toggle",
+  "purpose": "Same calculator web server as CalcServer, with a light/dark checkbox that adds a CSS class and stores it in localStorage.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 31,
+    "severity": "bug",
+    "what": "The theme toggle adds class 'dark' to body (lines 66, 69) but no CSS rule for body.dark exists in the stylesheet (lines 31-41), so the toggle changes nothing visible.",
+    "fix": "Add rules such as body.dark{background:#121212;color:#eee} form dark variants."
+   },
+   {
+    "line": 125,
+    "severity": "bug",
+    "what": "String(float) gives 2 decimals, so small results show as 0.00 (1 / 1000).",
+    "fix": "Use double and String(value, 6)."
+   },
+   {
+    "line": 148,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout and can hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 103,
+    "severity": "risk",
+    "what": "toFloat() maps non-numeric input to 0 and answers 200; inf/nan results at line 126 produce invalid JSON.",
+    "fix": "Validate with strtod and isfinite(); return 400."
+   },
+   {
+    "line": 137,
+    "severity": "style",
+    "what": "while(1) halts everything if the OLED is absent.",
+    "fix": "Continue without the display."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Server/calc-ngrok/calc-ngrok.ino",
+  "title": "Calculator Server for ngrok",
+  "purpose": "Serves a form-based calculator (POST /calculate) and shows IP and WiFi status on an OLED; retries WiFi on loss.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 51,
+    "severity": "bug",
+    "what": "The raw string started at line 21 is never closed here: ')\" + result + R\"rawliteral(' is only a quote inside it (the terminator is ')rawliteral\"'), so the result is never inserted and that text is shown literally in the page.",
+    "fix": "Write: ... <p id=\"result\">)rawliteral\" + result + R\"rawliteral(</p> ..."
+   },
+   {
+    "line": 142,
+    "severity": "bug",
+    "what": "connectToWiFi() calls itself after every failed 30 s attempt: unbounded recursion that grows the stack and blocks the server for the whole retry.",
+    "fix": "Make it return bool and retry from loop() with a non-blocking timer."
+   },
+   {
+    "line": 60,
+    "severity": "risk",
+    "what": "atof() turns non-numeric input into 0 and the answer is still shown as a result.",
+    "fix": "Validate with strtod end pointer; show an error."
+   },
+   {
+    "line": 100,
+    "severity": "style",
+    "what": "for(;;) halts the sketch if the OLED is absent.",
+    "fix": "Continue without the display."
+   },
+   {
+    "line": 157,
+    "severity": "risk",
+    "what": "Intended to sit behind an ngrok tunnel but has no authentication or rate limit on /calculate.",
+    "fix": "Add a shared token check or keep the tunnel private."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Server/online-LED-control/online-LED-control.ino",
+  "title": "Web LED Control, Two LEDs",
+  "purpose": "Serves ON/OFF buttons that switch a red and a green LED through GET routes; the OLED shows the IP.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED",
+   "2 LEDs"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "LED GPIO 25, 26; I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 117,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 128,
+    "severity": "risk",
+    "what": "State-changing routes are GET and unauthenticated: link prefetch, a crawler or any page on the LAN can toggle the LEDs.",
+    "fix": "Use HTTP_POST for /red/on etc. (form buttons) and optionally a token."
+   },
+   {
+    "line": 141,
+    "severity": "risk",
+    "what": "WiFi.reconnect() is called on every loop pass while offline (thousands per second), which can disrupt the stack's own auto-reconnect.",
+    "fix": "Retry on a timer (e.g. every 10 s) or rely on setAutoReconnect(true)."
+   },
+   {
+    "line": 99,
+    "severity": "style",
+    "what": "Halts forever if the OLED is absent although the LED server does not need it.",
+    "fix": "Continue without the display."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Server/wifi-LED-control-switches/wifi-LED-control-switches.ino",
+  "title": "Web LED Switches, Three LEDs",
+  "purpose": "Serves three toggle switches calling GET routes for red, green and blue (onboard) LEDs; the OLED shows states and IP.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED",
+   "2 LEDs + onboard LED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "LED GPIO 25, 26, 2; I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 143,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 156,
+    "severity": "risk",
+    "what": "State-changing routes are GET and unauthenticated, so any LAN page, prefetch or crawler can toggle the LEDs.",
+    "fix": "Use POST handlers, optionally with a token."
+   },
+   {
+    "line": 78,
+    "severity": "bug",
+    "what": "fetch() ignores the response and errors: if a request fails the switch shows a state the board never applied, and other clients are not updated until reload.",
+    "fix": "Check response.ok and revert the checkbox on failure; poll a /state route."
+   },
+   {
+    "line": 172,
+    "severity": "risk",
+    "what": "WiFi.reconnect() runs on every loop pass while offline, which can disrupt the stack's own reconnect.",
+    "fix": "Retry on a timer or use setAutoReconnect(true)."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Server/RSSI-server/RSSI-server.ino",
+  "title": "WiFi Signal Strength Server",
+  "purpose": "Hand-rolled HTTP server on port 80 serving a status page and /status JSON with IP and RSSI; OLED shows the same.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 130,
+    "severity": "risk",
+    "what": "readStringUntil('\\r') blocks up to the 1 s default timeout for any client that connects and sends nothing, and the String is unbounded until then; one idle connection stalls the OLED and all other clients.",
+    "fix": "client.setTimeout(200); read with a length cap or check client.available() first."
+   },
+   {
+    "line": 103,
+    "severity": "risk",
+    "what": "While WiFi is down the loop calls WiFi.reconnect() plus delay(1000) every pass, blocking the server and OLED and restarting the connect attempt each second.",
+    "fix": "Retry on a millis() timer (e.g. 10 s) and never delay in loop()."
+   },
+   {
+    "line": 134,
+    "severity": "style",
+    "what": "Every request that is not /status, including /favicon.ico, gets the full page with 200; there is no 404.",
+    "fix": "Match 'GET / ' exactly and send 404 otherwise."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Email/SMTP-basic/SMTP-basic.ino",
+  "title": "Send One Test Email",
+  "purpose": "Connects to WiFi, then sends a single plain-text test email through Gmail SMTP (port 465) to RECIPIENT_EMAIL and stops.",
+  "hardware": [
+   "ESP32 or ESP8266"
+  ],
+  "libraries": [
+   "WiFi",
+   "ESP_Mail_Client"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 89,
+    "severity": "risk",
+    "what": "Sends exactly one email per boot (setup() only; loop() is empty) to RECIPIENT_EMAIL from secrets.h; a brownout or crash boot loop would send one per reboot. Recipient is not changeable at runtime.",
+    "fix": "Accept for a test; add an RTC/NVS sent flag if the board may reboot repeatedly."
+   },
+   {
+    "line": 38,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout.",
+    "fix": "Add a millis() deadline, then give up or restart."
+   },
+   {
+    "line": 79,
+    "severity": "style",
+    "what": "gmt_offset = 3 is a hard-coded time zone that only matters for log timestamps.",
+    "fix": "Set it to the local offset."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Email/email-bot-1/email-bot-1.ino",
+  "title": "Email Every 30 Seconds",
+  "purpose": "Sends a plain-text test email via Gmail SMTP to RECIPIENT_EMAIL every 30 seconds, forever; reconnects WiFi with a 15 s timeout.",
+  "hardware": [
+   "ESP32 or ESP8266"
+  ],
+  "libraries": [
+   "WiFi",
+   "ESP_Mail_Client"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 28,
+    "severity": "risk",
+    "what": "Rate: one email every 30 s (120/hour, 2880/day) to the single RECIPIENT_EMAIL from secrets.h, with no maximum count and no backoff; failures retry at the same pace. Interval is a const edited in source; Gmail will throttle or lock the account.",
+    "fix": "Add a send cap, back off on failure and raise the interval to minutes."
+   },
+   {
+    "line": 136,
+    "severity": "bug",
+    "what": "The comment says 'if connected' but sendEmail() is called even when WiFi is down after a failed reconnect.",
+    "fix": "Add WiFi.status()==WL_CONNECTED to the condition."
+   },
+   {
+    "line": 131,
+    "severity": "risk",
+    "what": "connectToWiFi() blocks up to 15 s in loop() each pass while offline, delaying timers and callbacks.",
+    "fix": "Retry on a timer instead."
+   },
+   {
+    "line": 114,
+    "severity": "style",
+    "what": "Infinite loop after the initial WiFi failure instead of retrying or restarting.",
+    "fix": "Call ESP.restart() after a delay."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Email/email-spam2/email-spam2.ino",
+  "title": "Email Bot with OLED Status",
+  "purpose": "Sends a Gmail SMTP test email to RECIPIENT_EMAIL every EMAIL_INTERVAL_SECONDS (default 30); a 128x64 OLED shows status and countdown.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x64 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "ESP_Mail_Client"
+  ],
+  "pins": "I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 541,
+    "severity": "bug",
+    "what": "Compile error: smtpConnected is assigned at lines 541, 657 and 801 but never declared.",
+    "fix": "Add 'bool smtpConnected = false;' with the globals, or remove the three uses."
+   },
+   {
+    "line": 97,
+    "severity": "risk",
+    "what": "Rate: one email every 30 s by default (2880/day) to the single RECIPIENT_EMAIL from secrets.h; interval is the EMAIL_INTERVAL_SECONDS macro edited in source. No cap on total count, and failures are retried at the same pace.",
+    "fix": "Add a maximum count/daily cap and exponential backoff; default to minutes."
+   },
+   {
+    "line": 822,
+    "severity": "risk",
+    "what": "lastEmailTime is reset after a send attempt even if WiFi was down, and sendEmail() blocks the loop (SMTP + 15 s WiFi wait), freezing the OLED countdown.",
+    "fix": "Keep it as is for rate limiting but show 'SENDING' and avoid blocking, or accept."
+   },
+   {
+    "line": 461,
+    "severity": "style",
+    "what": "Body reports emailsSent+1 as 'Messages sent this session' before the send succeeds.",
+    "fix": "Label it 'attempt'."
+   }
+  ]
+ },
+ {
+  "path": "ESP/WiFi/basic-WiFi-connect/basic-WiFi-connect.ino",
+  "title": "Connect and Print RSSI",
+  "purpose": "Connects to WiFi in station mode, then prints the signal strength (RSSI) to Serial once per second.",
+  "hardware": [
+   "ESP32 or ESP8266"
+  ],
+  "libraries": [
+   "WiFi"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": [
+   {
+    "line": 12,
+    "severity": "risk",
+    "what": "Connect loop has no timeout; with wrong credentials it dots forever and never reaches loop().",
+    "fix": "Add an attempt/millis limit and report failure."
+   }
+  ]
+ },
+ {
+  "path": "ESP/WiFi/wifi-check-serial/wifi-check-serial.ino",
+  "title": "WiFi Connect Diagnostic",
+  "purpose": "Tries to join WiFi for up to 15 seconds, printing the status code each attempt, then reports success with IP or failure.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "WiFi"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "works as far as reading shows",
+  "issues": []
+ },
+ {
+  "path": "ESP/mesh/basic-slave/basic-slave.ino",
+  "title": "Mesh Peer TCP Responder",
+  "purpose": "Joins WiFi with a static IP (192.168.1.101) and answers every TCP connection on port 5000 with 'OK' and closes it.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "WiFi",
+   "WiFiClient",
+   "WiFiServer"
+  ],
+  "pins": "",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 41,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout; wrong credentials or a missing network hang setup() forever.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 24,
+    "severity": "risk",
+    "what": "Static IP, gateway and subnet are hard-coded for 192.168.1.x and WiFi.config()'s result is not checked; on another subnet the node silently stays unreachable.",
+    "fix": "Check WiFi.config() return, move the addresses into secrets.h, or use DHCP plus mDNS."
+   }
+  ]
+ },
+ {
+  "path": "ESP/mesh/basic-master/basic-master.ino",
+  "title": "Mesh Master Node Counter",
+  "purpose": "Joins WiFi at static IP 192.168.1.100, polls two peers on port 5000 every 5 s, shows node count on OLED.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WiFiClient",
+   "WiFiServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C SDA 21, SCL 22",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 68,
+    "severity": "risk",
+    "what": "client.connect() to an absent peer blocks for the stack's connect timeout (about 3 s, not set here); with two peers down updateDisplay() stalls the loop for ~6 s each cycle, so the server on port 5000 and the display freeze.",
+    "fix": "Use client.connect(ip, 5000, 500) with a short timeout and/or poll peers one per tick."
+   },
+   {
+    "line": 114,
+    "severity": "risk",
+    "what": "WiFi connect loop has no timeout.",
+    "fix": "Add a millis() deadline and a failure path."
+   },
+   {
+    "line": 90,
+    "severity": "bug",
+    "what": "The OLED prints 'RFID ready' but the sketch has no RFID code.",
+    "fix": "Remove or replace with real status text."
+   },
+   {
+    "line": 111,
+    "severity": "risk",
+    "what": "Hard-coded static IP/gateway/subnet for 192.168.1.x; WiFi.config() result unchecked, so the node is silently unreachable on another subnet.",
+    "fix": "Check the return value; take addresses from secrets.h."
+   },
+   {
+    "line": 146,
+    "severity": "risk",
+    "what": "readStringUntil('\\n') on an accepted client blocks up to 1 s and the String is unbounded.",
+    "fix": "Skip reading, or setTimeout and cap the length."
+   }
+  ]
+ },
+ {
+  "path": "ESP/mesh/I2C/I2C-basic-master/I2C-basic-master.ino",
+  "title": "I2C Master Test",
+  "purpose": "Every 5 seconds writes 'Hello World! N' to the I2C slave at 0x55, then requests 16 bytes back and logs them.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "Wire"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": []
+ },
+ {
+  "path": "ESP/mesh/I2C/I2C-basic-slave/I2C-basic-slave.ino",
+  "title": "I2C Slave Responder",
+  "purpose": "Acts as I2C slave at address 0x55: logs received bytes to Serial and answers each request with a packet counter text.",
+  "hardware": [
+   "ESP32"
+  ],
+  "libraries": [
+   "Wire"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "works as far as reading shows",
+  "issues": []
+ },
+ {
+  "path": "ESP/mesh/I2C/I2C-master-OLED/I2C-master-OLED.ino",
+  "title": "I2C Bus Scanner with OLED",
+  "purpose": "Scans I2C addresses 0x08-0x77 once per second and shows the device count and addresses on an OLED and Serial.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 48,
+    "severity": "bug",
+    "what": "The scan also finds the OLED itself at 0x3C, so Count includes the display and over-reports peer nodes by one.",
+    "fix": "Skip OLED_ADDR in the scan loop."
+   },
+   {
+    "line": 61,
+    "severity": "bug",
+    "what": "The address list wraps at 21 characters and only about 4 lines fit on 32 px, so with more than ~3 devices the list runs off the screen.",
+    "fix": "Limit the displayed list or use size-1 compact format; show only the count beyond N."
+   }
+  ]
+ },
+ {
+  "path": "ESP/edge-functions/basicFunction/basicFunction.ino",
+  "title": "Hall Sensor Web Page",
+  "purpose": "Reads the ESP32 internal hall sensor, shows it on an OLED and serves it at /hall for a polling web page.",
+  "hardware": [
+   "ESP32 (classic, internal hall sensor)",
+   "SSD1306 128x32 OLED"
+  ],
+  "libraries": [
+   "WiFi",
+   "WebServer",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306"
+  ],
+  "pins": "I2C default SDA 21, SCL 22 (hall sensor uses GPIO36/39 internally)",
+  "needs_wifi": true,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 138,
+    "severity": "bug",
+    "what": "delay(1000) in loop() after handleClient() means web requests wait up to a second; the page polls every second, so responses lag and requests pile up.",
+    "fix": "Replace with a millis() timer for the OLED/Serial update and no delay."
+   },
+   {
+    "line": 57,
+    "severity": "risk",
+    "what": "hall_sensor_read() is an IDF call, not the Arduino hallRead(); it exists only on the classic ESP32 and was removed with the hall driver in Arduino-ESP32 core 3.x / IDF 5, so the sketch will not compile there or on S2/S3/C3.",
+    "fix": "State the supported core version, or drop the hall sensor for a supported input."
+   },
+   {
+    "line": 131,
+    "severity": "bug",
+    "what": "On the 32 px display, size-2 text at y=5 and y=20 overlaps and the second line (16 px tall) runs off the bottom at 36 px.",
+    "fix": "Use size 1, or put 'Hall:' and the value on one size-2 line at y=8."
+   },
+   {
+    "line": 79,
+    "severity": "risk",
+    "what": "The WiFi wait is bounded, but when it fails the server still starts and nothing retries.",
+    "fix": "Retry WiFi in loop() on a timer."
+   }
+  ]
+ },
+ {
+  "path": "ESP/Blockchain/BlockchainRCP/BlockchainRCP.ino",
+  "title": "RFID Tag Log on OLED",
+  "purpose": "Appends each scanned RC522 tag UID to an in-memory text list called a blockchain, shows it scrolling on an OLED; no hashing.",
+  "hardware": [
+   "ESP32",
+   "SSD1306 128x32 OLED",
+   "MFRC522 RFID reader",
+   "RGB LED"
+  ],
+  "libraries": [
+   "SPI",
+   "Wire",
+   "Adafruit_GFX",
+   "Adafruit_SSD1306",
+   "MFRC522"
+  ],
+  "pins": "RFID SS 5, RST 2 (SPI default 18/19/23); LED 12, 13, 14; I2C SDA 21, SCL 22",
+  "needs_wifi": false,
+  "status": "has defects",
+  "issues": [
+   {
+    "line": 76,
+    "severity": "bug",
+    "what": "The blockchain String only grows and the display keeps only 50 lines x 21 chars (line 32, 47), so after about 40 scans new blocks are appended beyond what is shown and the OLED never shows them; the String also grows heap use without bound and is lost on reset.",
+    "fix": "Show the last N blocks (scroll to the end) and cap or rotate the stored history; persist to NVS if needed."
+   },
+   {
+    "line": 60,
+    "severity": "bug",
+    "what": "Four text lines start at y=4 on a 32 px display, so the last line is clipped, and 21 characters at x=4 is 130 px, wider than 128, so full lines wrap and scramble the layout.",
+    "fix": "Start at y=0 with 3 lines or use x=0 and maxWidth 20."
+   },
+   {
+    "line": 24,
+    "severity": "risk",
+    "what": "GPIO12 is a boot strapping pin (flash voltage); an LED or driver that pulls it high at reset can stop the ESP32 booting. GPIO2 (RFID RST) is also a strapping pin.",
+    "fix": "Move the LED to a non-strapping GPIO such as 25-27 and RST to another pin."
+   },
+   {
+    "line": 28,
+    "severity": "style",
+    "what": "It is not a blockchain: no hashes or links between blocks, only a list of strings.",
+    "fix": "Rename, or add a SHA-256 hash of the previous block to each entry."
+   },
+   {
+    "line": 100,
+    "severity": "risk",
+    "what": "delay(1000)+delay(2000) inside checkRFID() blocks the loop for 3 s per scan, so scrolling and further reads stop meanwhile.",
+    "fix": "Use millis()-based timing for the LED and message."
+   }
+  ]
+ }
+]

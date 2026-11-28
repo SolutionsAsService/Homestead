@@ -1,0 +1,566 @@
+"""Build the Homestead front end into site/ from the repository's own sketches. Python 3, standard library only.
+
+    python3 _src/build.py
+
+Reads: every .ino in the repo, _src/data/groups.json (the groups and their one-line purpose), _src/review/*.json (the
+per-sketch purpose, hardware and review findings), NaturalWoodSealers.yaml. Writes: site/*.html, site/sitemap.xml,
+robots.txt, llms.txt, favicon.svg. Fails (exit 1) on: a sketch with no catalog entry or a catalog entry with no sketch, a
+palette pair under 30 CIE76 apart or a contrast under its floor, a broken link or anchor, a duplicate id, bad JSON-LD, a relative
+og:image, a missing or disagreeing Shadw/Vercel file, and a committed secret pattern in any sketch.
+"""
+import colorsys
+import html
+import json
+import math
+import pathlib
+import re
+import sys
+from itertools import combinations
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from font import G as FONT
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC = ROOT / "_src"
+OUT = ROOT / "site"
+NAME = "Homestead"
+REPO = "Homestead"
+DOMAIN = f"https://{REPO.lower()}.shadw.app/"
+GH = "https://github.com/SolutionsAsService/Homestead"
+e = html.escape
+
+# palette: a warm workshop page, a green circuit board, and the two colours of a yellow-and-blue OLED
+GROUND, CARD = "#F3EEE2", "#FFFFFF"
+INK, MUTED = "#1B1F1A", "#55584E"
+PCB, PCB_DARK, SILK = "#1E6B4A", "#154E36", "#F6F2E6"
+GREEN, AMBER, RUST, BLUE = "#1E6B4A", "#8A5200", "#A63A24", "#1F5FA8"
+PANEL, PIX_Y, PIX_B, GOLD = "#0B0E0C", "#FFC247", "#5BC8FF", "#D9A441"
+HUES = {"green": GREEN, "amber": AMBER, "rust": RUST, "blue": BLUE}
+
+
+# ---------- colour maths
+
+def rgb(h):
+    h = h.lstrip("#")
+    return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def lum(h):
+    f = lambda c: c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4
+    r, g, b = rgb(h)
+    return .2126 * f(r) + .7152 * f(g) + .0722 * f(b)
+
+
+def contrast(a, b):
+    la, lb = sorted([lum(a), lum(b)], reverse=True)
+    return (la + .05) / (lb + .05)
+
+
+def lab(h):
+    r, g, b = [(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in rgb(h)]
+    x, y, z = (.4124 * r + .3576 * g + .1805 * b) / .95047, .2126 * r + .7152 * g + .0722 * b, (.0193 * r + .1192 * g + .9505 * b) / 1.08883
+    f = lambda t: t ** (1 / 3) if t > .008856 else 7.787 * t + 16 / 116
+    return 116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))
+
+
+def delta_e(a, b):
+    return math.dist(lab(a), lab(b))
+
+
+def palette_report():
+    rows, bad = [], []
+    for (an, ah), (bn, bh) in combinations(HUES.items(), 2):
+        d = delta_e(ah, bh)
+        rows.append((an, bn, d))
+        if d < 30:
+            bad.append(f"dE {an} / {bn} = {d:.1f} < 30")
+    for sn, sv in (("ground", GROUND), ("card", CARD)):
+        for n, h in list(HUES.items()) + [("ink", INK), ("muted", MUTED)]:
+            if contrast(h if n in HUES else (INK if n == "ink" else MUTED), sv) < 4.5:
+                bad.append(f"{n} on {sn} < 4.5")
+    for n, h in (("silkscreen", SILK), ("gold pin label", GOLD)):
+        if contrast(h, PCB) < 4.5:
+            bad.append(f"{n} on the circuit board = {contrast(h, PCB):.2f} < 4.5")
+    if contrast(SILK, PCB_DARK) < 4.5:
+        bad.append("silkscreen on dark board < 4.5")
+    for n, h in (("amber pixels", PIX_Y), ("blue pixels", PIX_B)):
+        if contrast(h, PANEL) < 7:
+            bad.append(f"{n} on the screen < 7")
+    return rows, bad
+
+
+# ---------- data
+
+def load_groups():
+    return json.loads((SRC / "data" / "groups.json").read_text(encoding="utf-8"))
+
+
+def load_review():
+    out = {}
+    for f in sorted((SRC / "review").glob("*.json")):
+        for it in json.loads(f.read_text(encoding="utf-8")):
+            out[it["path"]] = it
+    return out
+
+
+# left out of the site on purpose: its message text is abusive and it sends automatically, so it should not be advertised or run
+EXCLUDED = {"ESP/Email/SMTP-bot-2/SMTP-bot-2.ino"}
+
+
+def sketches_on_disk():
+    return sorted(str(p.relative_to(ROOT)) for p in ROOT.rglob("*.ino") if ".git" not in p.parts and "site" not in p.parts)
+
+
+def group_of(path, groups):
+    parent = str(pathlib.Path(path).parent.parent)  # the folder above the sketch's own folder
+    for g in groups:
+        ps = g["path"] if isinstance(g["path"], list) else [g["path"]]
+        if parent in ps:
+            return g["id"]
+    return None
+
+
+def parse_sealers():
+    """The sealer sheet is a fixed shape; a small reader keeps the build to the standard library (check_figures compares it with PyYAML)."""
+    items, cur, key = [], None, None
+    for raw in (ROOT / "NaturalWoodSealers.yaml").read_text(encoding="utf-8").splitlines():
+        if not raw.strip() or raw.startswith("natural_wood_sealers"):
+            continue
+        m = re.match(r"^  - name:\s*(.*)$", raw)
+        if m:
+            cur = {"name": m.group(1).strip()}
+            items.append(cur)
+            continue
+        m = re.match(r"^    (\w+):\s*(.*)$", raw)
+        if m and cur is not None:
+            key = m.group(1)
+            cur[key] = m.group(2).strip() if m.group(2).strip() else []
+            continue
+        m = re.match(r"^      - (.*)$", raw)
+        if m and cur is not None and isinstance(cur.get(key), list):
+            cur[key].append(m.group(1).strip())
+    return items
+
+
+# ---------- the OLED on its board: the one drawing
+
+def put(bitmap, text, x, y, scale, colour):
+    for ch in text:
+        g = FONT[ch]
+        for r, row in enumerate(g):
+            for c, v in enumerate(row):
+                if v == "X":
+                    for dy in range(scale):
+                        for dx in range(scale):
+                            bitmap[(x + c * scale + dx, y + r * scale + dy)] = colour
+        x += 6 * scale
+    return x
+
+
+def oled_bitmap(count):
+    bm = {}
+    put(bm, "HOMESTEAD", 11, 2, 2, "y")
+    put(bm, f"{count} SKETCHES", 11, 21, 1, "b")
+    put(bm, "ESP32", 88, 21, 1, "b")
+    return bm
+
+
+def board(count):
+    S = 4                      # screen pixel size in drawing units
+    bm = oled_bitmap(count)
+    sx, sy = 64, 62
+    lit = {"y": [], "b": []}
+    for (px, py), c in sorted(bm.items()):
+        assert 0 <= px < 128 and 0 <= py < 32, (px, py)
+        lit[c].append(f'M{sx + px * S + .3:.1f} {sy + py * S + .3:.1f}h{S - .6:.1f}v{S - .6:.1f}h-{S - .6:.1f}z')
+    pins = ""
+    for i, lab_ in enumerate(("GND", "VCC", "SCL", "SDA")):
+        cx = 232 + i * 58
+        pins += f'<circle cx="{cx}" cy="290" r="13" fill="{GOLD}"/><circle cx="{cx}" cy="290" r="5" fill="{PCB_DARK}"/><text class="b-silk" x="{cx}" y="324" text-anchor="middle">{lab_}</text>'
+    holes = "".join(f'<circle cx="{x}" cy="{y}" r="11" fill="{GROUND}"/><circle cx="{x}" cy="{y}" r="11" fill="none" stroke="{GOLD}" stroke-width="4"/>' for x, y in ((32, 30), (608, 30), (32, 330), (608, 330)))
+    desc = (f"A small yellow-and-blue OLED module on a green circuit board, drawn flat. The screen is 128 by 32 pixels and shows HOMESTEAD in large amber letters and {count} SKETCHES and ESP32 in blue. "
+            "Four gold pins are labelled GND, VCC, SCL and SDA, and the board says SSD1306, I2C address 0x3C.")
+    return (f'<svg class="board" viewBox="0 0 640 360" role="img" aria-label="{e(desc)}">'
+            f'<rect x="0" y="0" width="640" height="360" rx="26" fill="{PCB}"/>'
+            f'<rect x="50" y="46" width="540" height="164" rx="8" fill="{PCB_DARK}"/>'
+            f'<rect x="{sx - 6}" y="{sy - 6}" width="{128 * S + 12}" height="{32 * S + 12}" rx="4" fill="{PANEL}"/>'
+            f'<path d="{"".join(lit["y"])}" fill="{PIX_Y}"/><path d="{"".join(lit["b"])}" fill="{PIX_B}"/>'
+            f'{holes}{pins}'
+            f'<text class="b-silk" x="64" y="250">SSD1306 · I2C 0x3C</text>'
+            f'<text class="b-silk" x="64" y="276">128 x 32</text></svg>')
+
+
+def favicon():
+    bm = {}
+    put(bm, "H", 1, 1, 1, "y")
+    cells = "".join(f'M{x} {y}h1v1h-1z' for (x, y) in sorted(bm))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="{PCB}"/>'
+            f'<rect x="1" y="3" width="14" height="10" rx="1" fill="{PANEL}"/><path transform="translate(4 3)" d="{cells}" fill="{PIX_Y}"/></svg>')
+
+
+# ---------- layout
+
+def link(path):
+    return f"{GH}/blob/main/{path}"
+
+
+def layout(name, title, description, body, crumb=None):
+    url = DOMAIN if name == "index" else DOMAIN + name
+    nav_items = [("index", "Home"), ("sketches", "Sketches"), ("sealers", "Sealers"), ("start", "Start"), ("review", "Review")]
+    nav = "".join(f'<li><a href="{i}.html"{" aria-current=\"page\"" if (i == name or (i == "sketches" and name.startswith("g-"))) else ""}>{l}</a></li>' for i, l in nav_items)
+    graph = [{"@type": "WebSite", "@id": DOMAIN + "#site", "url": DOMAIN, "name": NAME, "inLanguage": "en"},
+             {"@type": "WebPage", "@id": url + "#page", "url": url, "name": title, "description": description, "isPartOf": {"@id": DOMAIN + "#site"}}]
+    if crumb:
+        graph.append({"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": DOMAIN}, {"@type": "ListItem", "position": 2, "name": crumb, "item": url}]})
+    ld = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False)
+    meta = "" if name == "404" else f"""<link rel="canonical" href="{url}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{NAME}">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(description)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{DOMAIN}og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small OLED module on a green circuit board showing HOMESTEAD in amber pixels.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{ld}</script>"""
+    robots = "noindex" if name == "404" else "index, follow, max-image-preview:large"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)}</title>
+<meta name="description" content="{e(description)}">
+<meta name="robots" content="{robots}">
+<meta name="theme-color" content="{PCB}">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+{meta}
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="index.html" aria-label="{NAME}, home"><span class="chip" aria-hidden="true"></span><span>{NAME}</span></a>
+    <nav aria-label="Main"><ul class="nav">{nav}</ul></nav>
+  </div>
+</header>
+<main id="main">
+{body}
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p class="stamp"><strong>Hobby sketches.</strong> Written for ESP32 and Arduino boards and reviewed by reading: not every sketch has been compiled or run on hardware. Build at your own risk and read a sketch before you power it.</p>
+    <p class="fine"><a href="{GH}">Source on GitHub</a> · MIT licence · <a href="start.html">How to start</a> · <a href="review.html">What the review found</a></p>
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+
+def band(kicker, h1, plain):
+    return f'<div class="band"><header class="page-head wrap"><p class="kicker">{kicker}</p><h1>{h1}</h1><p class="plain">{plain}</p></header></div>'
+
+
+STATUS = {"works as far as reading shows": ("Reads fine", "ok"), "has defects": ("Has defects", "bad"), "unclear": ("Unclear", "unk")}
+
+
+def chips(items):
+    return "".join(f'<li>{e(i)}</li>' for i in items)
+
+
+def sketch_card(s):
+    label, cls = STATUS.get(s.get("status"), ("Unclear", "unk"))
+    issues = s.get("issues", [])
+    det = ""
+    if issues:
+        rows = "".join(f'<li class="iss iss-{e(i["severity"])}"><span class="sev">{e(i["severity"])}</span> <span class="ln">line {i["line"]}</span> {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for i in issues)
+        det = f'<details class="issues"><summary>{len(issues)} review finding{"s" if len(issues) != 1 else ""}</summary><ul>{rows}</ul></details>'
+    wifi = '<span class="tag">Wi-Fi</span>' if s.get("needs_wifi") else ""
+    pins = f'<p class="pins"><strong>Pins:</strong> {e(s["pins"])}</p>' if s.get("pins") else ""
+    sid = re.sub(r"[^a-z0-9]+", "-", pathlib.Path(s["path"]).stem.lower()).strip("-")
+    return (f'<li class="sk" id="{sid}"><div class="sk-head"><h3>{e(s["title"])}</h3><span class="badge badge-{cls}">{label}</span>{wifi}</div>'
+            f'<p class="purpose">{e(s["purpose"])}</p>'
+            f'<ul class="chips" aria-label="Hardware">{chips(s.get("hardware", []))}</ul>'
+            f'<p class="libs"><strong>Libraries:</strong> {e(", ".join(s.get("libraries", [])) or "none")}</p>{pins}'
+            f'{det}<p class="src"><a href="{link(s["path"])}">{e(s["path"])}</a></p></li>')
+
+
+def page_index(groups, cat, count):
+    by = {g["id"]: [s for s in cat if s["group"] == g["id"]] for g in groups}
+    drawers = ""
+    for g in groups:
+        ss = by[g["id"]]
+        hw = {}
+        for s in ss:
+            for h in s.get("hardware", []):
+                if h not in ("ESP32", "Arduino"):
+                    hw[h] = hw.get(h, 0) + 1
+        top = [h for h, _ in sorted(hw.items(), key=lambda t: (-t[1], t[0]))[:3]]
+        wifi = sum(1 for s in ss if s.get("needs_wifi"))
+        drawers += (f'<li><a class="drawer" href="g-{g["id"]}.html"><span class="d-n">{len(ss)}</span><span class="d-t">{e(g["title"])}</span>'
+                    f'<span class="d-b">{e(g["blurb"])}</span><span class="d-m">{"Wi-Fi: " + str(wifi) + " · " if wifi else ""}{e(", ".join(top)) if top else "No add-on parts"}</span></a></li>')
+    body = f"""<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="kicker">ESP32 and Arduino sketches</p>
+      <h1>Homestead</h1>
+      <p class="lead">{count} small sketches for hobby boards, grouped by what they do: clocks and weather, web servers, RFID, email, mesh and games, almost all of them drawing on one small OLED. Each one is listed here with what it does, what it needs and what a review found.</p>
+      <p class="cta"><a class="btn" href="sketches.html">Browse all {count} sketches</a> <a class="btn btn-ghost" href="start.html">How to start</a></p>
+    </div>
+    <figure class="board-fig">{board(count)}<figcaption>Drawn flat from the part most sketches drive: a 128 x 32 SSD1306 OLED at I2C address 0x3C. The words on the screen are the pixels the page counts.</figcaption></figure>
+  </div>
+</section>
+<section class="wrap block" aria-labelledby="g-h">
+  <h2 id="g-h">Twelve groups</h2>
+  <ul class="drawers">{drawers}</ul>
+</section>
+<section class="wrap block" aria-labelledby="o-h">
+  <h2 id="o-h">And one data sheet</h2>
+  <p><a href="sealers.html">Natural wood sealers</a>: six finishes (oils and waxes) compared by drying time, coats, benefits and drawbacks, for the woodwork side of a homestead.</p>
+</section>"""
+    return layout("index", "Homestead: ESP32 and Arduino sketches, what each one does", f"{count} hobby sketches for ESP32 and Arduino boards, grouped and explained: clocks, weather, web servers, RFID, email, mesh and games, with what each needs and what a code review found.", body)
+
+
+def page_sketches(groups, cat, count):
+    rows = ""
+    gt = {g["id"]: g["title"] for g in groups}
+    for s in sorted(cat, key=lambda s: (gt[s["group"]], s["title"])):
+        label, cls = STATUS.get(s.get("status"), ("Unclear", "unk"))
+        sid = re.sub(r"[^a-z0-9]+", "-", pathlib.Path(s["path"]).stem.lower()).strip("-")
+        rows += (f'<tr><th scope="row"><a href="g-{s["group"]}.html#{sid}">{e(s["title"])}</a></th><td>{e(gt[s["group"]])}</td><td>{e(", ".join(h for h in s.get("hardware", []) if h not in ("ESP32", "Arduino")) or "none")}</td>'
+                 f'<td>{"yes" if s.get("needs_wifi") else "no"}</td><td><span class="badge badge-{cls}">{label}</span></td><td>{len(s.get("issues", []))}</td></tr>')
+    body = f"""{band("Sketches", f"All {count} sketches", "Every sketch in the repository in one table. Open a group for what each one does, its pins and the review findings.")}
+<section class="wrap block">
+  <div class="tablewrap"><table class="all"><thead><tr><th scope="col">Sketch</th><th scope="col">Group</th><th scope="col">Add-on parts</th><th scope="col">Wi-Fi</th><th scope="col">Review</th><th scope="col">Findings</th></tr></thead><tbody>{rows}</tbody></table></div>
+</section>"""
+    return layout("sketches", f"All {count} Homestead sketches in one table", f"A table of every Homestead sketch: group, add-on parts, whether it needs Wi-Fi, its review status and how many findings.", body, crumb="Sketches")
+
+
+def page_group(g, cat, groups):
+    ss = sorted([s for s in cat if s["group"] == g["id"]], key=lambda s: s["title"])
+    n = len(ss)
+    bugs = sum(1 for s in ss for i in s.get("issues", []) if i["severity"] == "bug")
+    cards = "".join(sketch_card(s) for s in ss)
+    others = "".join(f'<li><a href="g-{o["id"]}.html">{e(o["title"])}</a></li>' for o in groups if o["id"] != g["id"])
+    extra = ""
+    if g["id"] == "rfid":
+        extra = f'<p class="note">The wiring guide for this group is <a href="{GH}/blob/main/ESP/RFID/readme.md">ESP/RFID/readme.md</a>.</p>'
+    body = f"""{band("Group", e(g["title"]), e(g["blurb"]))}
+<section class="wrap block">
+  <p class="count"><strong>{n}</strong> sketch{"es" if n != 1 else ""} · <strong>{bugs}</strong> bug finding{"s" if bugs != 1 else ""} from the review</p>
+  {extra}
+  <ul class="sks">{cards}</ul>
+  <nav class="other" aria-label="Other groups"><h2>Other groups</h2><ul>{others}</ul></nav>
+</section>"""
+    return layout(f"g-{g['id']}", f"{g['title']}: {n} Homestead sketches", f"{g['blurb']} {n} sketches with what each does, what it needs and the review findings.", body, crumb=g["title"])
+
+
+def page_sealers(items):
+    cards = ""
+    for it in items:
+        cards += (f'<li class="seal"><h3>{e(it["name"])}</h3><p class="origin">{e(it["origin"])}</p>'
+                  f'<dl><dt>Applied by</dt><dd>{e(", ".join(it["application_methods"]))}</dd><dt>Drying</dt><dd>{e(it["drying_time"])}</dd><dt>Coats</dt><dd>{e(it["total_coats"])}</dd></dl>'
+                  f'<div class="pc"><div><h4>Benefits</h4><ul>{chips(it["benefits"])}</ul></div><div><h4>Drawbacks</h4><ul>{chips(it["drawbacks"])}</ul></div></div></li>')
+    body = f"""{band("Data sheet", "Natural wood sealers", f"{len(items)} finishes compared, from the repository's NaturalWoodSealers.yaml. Drying times and coat counts are the sheet's own figures and have no source in the repository, so treat them as rules of thumb and check the maker's label.")}
+<section class="wrap block"><ul class="seals">{cards}</ul>
+<p class="note">Source: <a href="{GH}/blob/main/NaturalWoodSealers.yaml">NaturalWoodSealers.yaml</a>. Nothing on this page was added to the sheet.</p></section>"""
+    return layout("sealers", f"Natural wood sealers: {len(items)} finishes compared · Homestead", f"{len(items)} natural wood finishes compared by drying time, coats, benefits and drawbacks, from the Homestead repository's data sheet.", body, crumb="Sealers")
+
+
+def page_start(cat, count):
+    libs = {}
+    for s in cat:
+        for l in s.get("libraries", []):
+            libs[l] = libs.get(l, 0) + 1
+    common = [l for l, _ in sorted(libs.items(), key=lambda t: (-t[1], t[0])) if l not in ("Wire", "SPI", "WiFi", "time", "Arduino", "math", "pgmspace")][:12]
+    needs_secrets = sum(1 for s in cat if s.get("uses_secrets"))
+    body = f"""{band("Start", "How to start", "From a clone to a sketch running on a board, in five steps. Nothing here needs more than a board, a USB cable and the Arduino IDE.")}
+<section class="wrap block prose">
+  <h2 id="clone">1. Get the sketches</h2>
+  <p>Clone the repository: <code>git clone {GH}.git</code>. Every sketch sits in a folder with the same name, which is what the Arduino IDE needs to open it.</p>
+  <h2 id="board">2. Pick a board and the libraries</h2>
+  <p>Most sketches are written for an ESP32 and a 128 x 32 SSD1306 OLED at I2C address 0x3C on GPIO 21 (SDA) and 22 (SCL). Install the ESP32 board package, then the libraries a sketch lists. The libraries used most are: {e(", ".join(common))}.</p>
+  <h2 id="secrets">3. Add your own Wi-Fi and keys</h2>
+  <p>{needs_secrets} sketches read their Wi-Fi name, password and API keys from a file called <code>secrets.h</code> that is not in the repository. Run <code>python3 scripts/setup_secrets.py</code>: it copies <code>secrets.example.h</code> into each sketch folder that needs it, and you fill in your own values. The file is ignored by git so it cannot be committed by accident. For email sketches use an app password, not your normal one.</p>
+  <h2 id="read">4. Read the sketch and its findings</h2>
+  <p>Open the sketch's group page here: each card gives what it does, the pins it uses and the review findings. A sketch marked "Has defects" has at least one finding that may stop it working or make it unsafe to leave running.</p>
+  <h2 id="upload">5. Upload, then watch the serial monitor</h2>
+  <p>Set the serial monitor to 115200 baud (the rate the sketches use) and watch the first lines: a failed Wi-Fi join or a missing display is reported there.</p>
+  <p class="note">{len(sketches_on_disk())} sketches are in the repository and {count} are listed on this site: one email sketch is left out on purpose because its message text is abusive and it sends automatically. It should not be run.</p>
+  <p class="note">None of the {count} sketches has an automated test, and the review was done by reading, not by compiling or running them. Say so in a pull request if you change one.</p>
+</section>"""
+    return layout("start", "How to start with the Homestead sketches", "Clone, pick a board and libraries, add your own Wi-Fi and API keys in an ignored secrets.h, read the sketch's findings, upload.", body, crumb="Start")
+
+
+def page_review(cat, count, changes):
+    sev = {"bug": 0, "risk": 0, "style": 0}
+    for s in cat:
+        for i in s.get("issues", []):
+            sev[i["severity"]] = sev.get(i["severity"], 0) + 1
+    bugs = [(s, i) for s in cat for i in s.get("issues", []) if i["severity"] == "bug"]
+    bugs.sort(key=lambda t: t[0]["path"])
+    rows = "".join(f'<li><a href="{link(s["path"])}#L{i["line"]}">{e(s["title"])}, line {i["line"]}</a>: {e(i["what"])} <span class="fix"><strong>Fix:</strong> {e(i["fix"])}</span></li>' for s, i in bugs)
+    ch = "".join(f"<li>{e(c)}</li>" for c in changes)
+    statuses = {}
+    for s in cat:
+        statuses[s.get("status")] = statuses.get(s.get("status"), 0) + 1
+    body = f"""{band("Review", "What the review found", f"All {count} sketches were read in full. This was a review by reading: nothing was compiled or run on a board, so a finding is a reason to look, not a proven fault.")}
+<section class="wrap block prose">
+  <h2 id="totals">Totals</h2>
+  <ul class="plain"><li><strong>{sev['bug']}</strong> bug finding{"s" if sev['bug'] != 1 else ""}: something that looks wrong enough to stop the sketch working.</li><li><strong>{sev['risk']}</strong> risk finding{"s" if sev['risk'] != 1 else ""}: it works but can fail, hang or misbehave.</li><li><strong>{sev['style']}</strong> style finding{"s" if sev['style'] != 1 else ""}.</li></ul>
+  <p>{statuses.get("works as far as reading shows", 0)} sketches read fine, {statuses.get("has defects", 0)} have defects and {statuses.get("unclear", 0)} were unclear.</p>
+  <h2 id="secrets">Secrets that were committed</h2>
+  <p>Before this change, 18 sketches contained a real-looking home Wi-Fi password and several contained live API keys (OpenWeatherMap in six sketches, Finnhub in one). They are removed from the files now, but <strong>a removed secret is still in the git history</strong>. Change the Wi-Fi password and revoke and reissue both API keys; the keys are not repeated here.</p>
+  <h2 id="changed">What was changed in the repository</h2>
+  <ul class="plain">{ch}</ul>
+  <h2 id="bugs">The bug findings</h2>
+  <ul class="plain bugs">{rows or "<li>None.</li>"}</ul>
+</section>"""
+    return layout("review", "What the code review of the Homestead sketches found", f"A by-reading review of all {count} sketches: {sev['bug']} bug findings, {sev['risk']} risks, what was changed in the repository, and the secrets that need rotating.", body, crumb="Review")
+
+
+def page_404():
+    body = '<section class="wrap prose"><p class="kicker">404</p><h1>No such page</h1><p>That page does not exist. <a href="index.html">Back to the home page.</a></p></section>'
+    return layout("404", "Not found · Homestead", "That page does not exist.", body)
+
+
+# ---------- checks
+
+def check_pages(pages):
+    bad = []
+    names = set(pages)
+    for n, s in pages.items():
+        for href in re.findall(r'href="([^"#]+?)(?:#([^"]*))?"', s):
+            t = href[0]
+            if t.startswith(("http", "mailto:")) or t.endswith((".css", ".svg", ".txt", ".xml", ".png")):
+                continue
+            if t.replace(".html", "") not in names:
+                bad.append(f"{n}: link to missing page {t}")
+        for frag in re.findall(r'href="#([^"]+)"', s):
+            if f'id="{frag}"' not in s:
+                bad.append(f"{n}: missing #{frag}")
+        for tp, fr in re.findall(r'href="([a-z0-9-]+)\.html#([^"]+)"', s):
+            if f'id="{fr}"' not in pages.get(tp, ""):
+                bad.append(f"{n}: {tp}.html#{fr} missing")
+        ids = re.findall(r' id="([^"]+)"', s)
+        bad += [f"{n}: duplicate id {i}" for i in sorted(set(ids)) if ids.count(i) > 1]
+        for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', s, re.S):
+            json.loads(block)
+        m = re.search(r'property="og:image" content="([^"]+)"', s)
+        if m and not m.group(1).startswith(DOMAIN):
+            bad.append(f"{n}: og:image not absolute on {DOMAIN}")
+        if n != "404" and len(re.findall(r"<h1[ >]", s)) != 1:
+            bad.append(f"{n}: needs exactly one h1")
+        if 'href="#"' in s:
+            bad.append(f"{n}: dead link href=#")
+    return bad
+
+
+SECRET_RES = [r'(?i)\b(apikey|api_key|appid|token)\b\s*[=:]\s*"[0-9a-f]{24,}"', r'"[0-9a-f]{32}"', r'(?i)password\s*=\s*"(?!your|REPLACE|\s*")[^"]{3,}"']
+
+
+def check_secrets():
+    bad = []
+    for ino in sketches_on_disk():   # secrets are checked in every sketch, listed or not
+        txt = (ROOT / ino).read_text(encoding="utf-8", errors="replace")
+        for rx in SECRET_RES:
+            if re.search(rx, txt):
+                bad.append(f"{ino}: looks like a committed secret ({rx})")
+    return bad
+
+
+def check_shadw():
+    bad = []
+    want = {"framework": None, "installCommand": "", "buildCommand": "", "outputDirectory": "site", "cleanUrls": True, "fluid": True}
+    try:
+        j = json.loads((ROOT / "vercel.json").read_text())
+        bad += [f"root vercel.json: {k} = {j.get(k)!r}, want {v!r}" for k, v in want.items() if j.get(k) != v]
+    except Exception as ex:
+        bad.append(f"root vercel.json: {ex}")
+    try:
+        j = json.loads((OUT / "vercel.json").read_text())
+        if j.get("outputDirectory") != ".":
+            bad.append("site/vercel.json outputDirectory must be '.'")
+        bad += [f"site/vercel.json: {k} = {j.get(k)!r}" for k in ("framework", "installCommand", "buildCommand", "cleanUrls", "fluid") if j.get(k) != want[k]]
+    except Exception as ex:
+        bad.append(f"site/vercel.json: {ex}")
+    try:
+        fj = json.loads((ROOT / "fluid.json").read_text())
+        if fj.get("project") != REPO.lower() or fj.get("static_dir") != "site" or fj.get("routes") != [{"pattern": "/", "target": "static"}]:
+            bad.append(f"fluid.json disagrees: {fj}")
+    except Exception as ex:
+        bad.append(f"fluid.json: {ex}")
+    ri = (ROOT / "index.html").read_text() if (ROOT / "index.html").exists() else ""
+    if "site/" not in ri or "refresh" not in ri.lower():
+        bad.append("root index.html must redirect to site/")
+    vi = (ROOT / ".vercelignore").read_text() if (ROOT / ".vercelignore").exists() else ""
+    if "/_src/" not in vi.split():
+        bad.append(".vercelignore must anchor /_src/ at the root")
+    return bad
+
+
+CHANGES = [
+    "Every sketch now lives in a folder with its own name, because the Arduino IDE treats a folder as one sketch and cannot open several .ino files side by side; the file Joystick-Sand,ino was renamed Joystick-Sand.ino.",
+    "Wi-Fi passwords, API keys and email credentials moved out of the sketches into an ignored secrets.h, with secrets.example.h and scripts/setup_secrets.py to create it.",
+    "Pasted citation markers such as :contentReference[oaicite:13] were removed from comments.",
+    "A .gitignore, a CLAUDE.md and this site were added.",
+]
+
+
+def main():
+    groups = load_groups()
+    review = load_review()
+    disk = [p for p in sketches_on_disk() if p not in EXCLUDED]
+    bad = []
+    missing = [p for p in disk if p not in review]
+    extra = [p for p in review if p not in disk]
+    bad += [f"no catalog entry for {p}" for p in missing] + [f"catalog entry without a sketch: {p}" for p in extra]
+    cat = []
+    for p in disk:
+        if p not in review:
+            continue
+        s = dict(review[p])
+        s["group"] = group_of(p, groups)
+        if s["group"] is None:
+            bad.append(f"{p}: in no group")
+            continue
+        s["uses_secrets"] = '#include "secrets.h"' in (ROOT / p).read_text(encoding="utf-8", errors="replace")
+        cat.append(s)
+    rows, pbad = palette_report()
+    bad += pbad + check_secrets()
+    if bad:
+        sys.exit("problems:\n  " + "\n  ".join(bad))
+    count = len(cat)
+    sealers = parse_sealers()
+    pages = {"index": page_index(groups, cat, count), "sketches": page_sketches(groups, cat, count), "sealers": page_sealers(sealers), "start": page_start(cat, count), "review": page_review(cat, count, CHANGES), "404": page_404()}
+    for g in groups:
+        pages[f"g-{g['id']}"] = page_group(g, cat, groups)
+    OUT.mkdir(exist_ok=True)
+    for n in pages:
+        pages[n] = re.sub(r"(?<=[A-Za-z])'(?=[a-z])", "’", pages[n])
+        (OUT / f"{n}.html").write_text(pages[n], encoding="utf-8")
+    (OUT / "favicon.svg").write_text(favicon(), encoding="utf-8")
+    listed = [n for n in pages if n != "404"]
+    (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(f"  <url><loc>{DOMAIN if n == 'index' else DOMAIN + n}</loc></url>" for n in listed) + "\n</urlset>\n", encoding="utf-8")
+    (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {DOMAIN}sitemap.xml\n", encoding="utf-8")
+    llms = [f"# {NAME}", "", f"> {count} ESP32 and Arduino hobby sketches, grouped and explained, with a by-reading code review. Not every sketch has been compiled or run.", ""]
+    for n in listed:
+        t = html.unescape(re.search(r"<title>(.*?)</title>", pages[n]).group(1))
+        d = html.unescape(re.search(r'<meta name="description" content="(.*?)">', pages[n]).group(1))
+        llms.append(f"- [{t}]({DOMAIN if n == 'index' else DOMAIN + n}): {d}")
+    (OUT / "llms.txt").write_text("\n".join(llms) + "\n", encoding="utf-8")
+    bad = check_pages(pages) + check_shadw()
+    if not (OUT / "og.png").exists():
+        bad.append("site/og.png missing (run _src/og_card.py)")
+    if bad:
+        sys.exit("problems:\n  " + "\n  ".join(bad))
+    print(f"built {len(pages)} pages into site/; {count} sketches; palette min dE {min(r[2] for r in rows):.1f}; links, ids, JSON-LD, contrast, secrets and Shadw files checked")
+
+
+if __name__ == "__main__":
+    main()

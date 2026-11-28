@@ -62,11 +62,9 @@ void updatePhysics() {
         bool tryLeftFirst = random(2);
 
         if (tryLeftFirst) {
-          tryDiagonal(row, col, -1);
-          tryDiagonal(row, col, 1);
+          if (!tryDiagonal(row, col, -1)) tryDiagonal(row, col, 1);
         } else {
-          tryDiagonal(row, col, 1);
-          tryDiagonal(row, col, -1);
+          if (!tryDiagonal(row, col, 1)) tryDiagonal(row, col, -1);
         }
       }
     }
@@ -76,14 +74,16 @@ void updatePhysics() {
 // ----------------------------
 // Try diagonal movement
 // ----------------------------
-void tryDiagonal(int row, int col, int dir) {
+bool tryDiagonal(int row, int col, int dir) {   // true if the grain moved
   int newCol = col + dir;
 
   if (newCol >= 0 && newCol < 8) {
     if (!grid[row + 1][newCol]) {
       moveSand(row, col, row + 1, newCol);
+      return true;
     }
   }
+  return false;
 }
 
 // ----------------------------

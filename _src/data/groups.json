@@ -1,0 +1,14 @@
+[
+ {"id":"joystick-matrix","title":"Joystick and matrix","path":"Joystick-and-Matrix","blurb":"Small games and tests: a joystick steering sand on an 8x8 LED matrix, and joystick readouts on an OLED."},
+ {"id":"basics","title":"Basics: LEDs, OLED, buttons","path":["ESP/basic","ESP/basic/LED","ESP/basic/OLED"],"blurb":"First-day sketches: blink patterns, a text display, a button test, a quote display, and a few Wi-Fi gadgets that grew out of them."},
+ {"id":"clocks","title":"Clocks","path":"ESP/basic/clock","blurb":"Wall-clock sketches for a small OLED: time over Wi-Fi, weather and moon icons, and finance tickers."},
+ {"id":"weather","title":"Weather","path":"ESP/basic/weather","blurb":"Weather readouts for a small OLED, current conditions and a short forecast."},
+ {"id":"wifi","title":"Wi-Fi","path":"ESP/WiFi","blurb":"The two smallest network sketches: connect to a network, and check the connection over serial."},
+ {"id":"servers","title":"Servers","path":"ESP/Server","blurb":"The ESP32 as a small web server: a status page, LED switches, a calculator, and a signal-strength monitor."},
+ {"id":"mesh","title":"Mesh and I2C","path":["ESP/mesh","ESP/mesh/I2C"],"blurb":"Boards talking to each other: a Wi-Fi master and peer, and an I2C master and slave."},
+ {"id":"rfid","title":"RFID","path":"ESP/RFID","blurb":"An RC522 card reader with an OLED and an RGB LED: a wiring guide, a door-style demo and name generators."},
+ {"id":"email","title":"Email","path":"ESP/Email","blurb":"Sending email from an ESP32 through SMTP, from a basic send to timed bots."},
+ {"id":"collars","title":"Collars","path":"ESP/Collars","blurb":"Wearable experiments: a GPS readout and a weather clock."},
+ {"id":"blockchain","title":"Blockchain","path":"ESP/Blockchain","blurb":"A toy chain of blocks shown on an OLED, with RFID taps adding blocks."},
+ {"id":"edge-functions","title":"Edge functions","path":"ESP/edge-functions","blurb":"One sketch: a small function endpoint served from the board."}
+]

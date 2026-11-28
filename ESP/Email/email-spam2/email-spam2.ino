@@ -26,7 +26,7 @@
 
   The send interval is controlled by:
 
-      #define EMAIL_INTERVAL_SECONDS 30
+      #define EMAIL_INTERVAL_SECONDS 300
 
   Change that number to whatever interval you want for
   your personal testing.
@@ -94,7 +94,7 @@ Adafruit_SSD1306 display(
 //
 // ============================================================
 
-#define EMAIL_INTERVAL_SECONDS 30
+#define EMAIL_INTERVAL_SECONDS 300   // 5 minutes; do not set this low, mail providers block fast senders
 
 
 // Convert seconds to milliseconds
@@ -124,6 +124,7 @@ SMTPSession smtp;
 unsigned long lastEmailTime = 0;
 unsigned long lastOLEDUpdate = 0;
 
+bool smtpConnected = false;   // set when an SMTP session opens, cleared when it closes
 unsigned long emailsSent = 0;
 unsigned long emailsFailed = 0;
 

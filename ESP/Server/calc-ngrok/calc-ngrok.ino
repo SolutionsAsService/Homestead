@@ -48,7 +48,7 @@ String generateCalculatorHtml(String result = "") {
             <input type="text" name="num2" placeholder="Number 2"><br><br>
             <button type="submit">Calculate</button>
           </form>
-          <p id="result">)" + result + R"rawliteral(</p>
+          <p id="result">)rawliteral" + result + R"rawliteral(</p>
         </div>
       </body>
     </html>
@@ -139,7 +139,7 @@ void connectToWiFi() {
     updateOled("WiFi failed (" + String(WiFi.status()) + ")");
     // Wait and then retry connecting
     delay(5000);
-    connectToWiFi();
+    ESP.restart();   // retry from a clean start instead of calling connectToWiFi() recursively
   } else {
     Serial.println("\nConnected to Wi-Fi!");
     String ipAddress = WiFi.localIP().toString();

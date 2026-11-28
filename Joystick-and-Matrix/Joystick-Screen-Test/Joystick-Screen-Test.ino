@@ -55,30 +55,28 @@ void loop() {
   int centerY = SCREEN_HEIGHT / 2;
   int arrowSize = 15;
 
-  switch(direction) {
-    case "UP":
+  if (direction == "UP") {
       display.fillTriangle(centerX, centerY - arrowSize, 
                            centerX - arrowSize, centerY + arrowSize, 
                            centerX + arrowSize, centerY + arrowSize, SSD1306_WHITE);
-      break;
-    case "DOWN":
+  }
+  else if (direction == "DOWN") {
       display.fillTriangle(centerX, centerY + arrowSize, 
                            centerX - arrowSize, centerY - arrowSize, 
                            centerX + arrowSize, centerY - arrowSize, SSD1306_WHITE);
-      break;
-    case "LEFT":
+  }
+  else if (direction == "LEFT") {
       display.fillTriangle(centerX - arrowSize, centerY, 
                            centerX + arrowSize, centerY - arrowSize, 
                            centerX + arrowSize, centerY + arrowSize, SSD1306_WHITE);
-      break;
-    case "RIGHT":
+  }
+  else if (direction == "RIGHT") {
       display.fillTriangle(centerX + arrowSize, centerY, 
                            centerX - arrowSize, centerY - arrowSize, 
                            centerX - arrowSize, centerY + arrowSize, SSD1306_WHITE);
-      break;
-    default:
+  }
+  else {
       display.fillCircle(centerX, centerY, 5, SSD1306_WHITE); // center
-      break;
   }
 
   // Show raw values and button state at bottom

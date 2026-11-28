@@ -33,9 +33,9 @@ void dash() {
 // Send one character in Morse (letter or digit)
 void sendMorseChar(char c) {
   if (c == ' ') {
-    // inter‑word gap: we've already just done an intra‑element gap,
-    // so add 6 more units to total 7 units
-    delay(6 * UNIT_TIME);
+    // inter‑word gap is 7 units: the previous letter already ended with a
+    // 3-unit letter gap (1 element + 2 letter), so add 4 more
+    delay(4 * UNIT_TIME);
     return;
   }
   // find index in lookup

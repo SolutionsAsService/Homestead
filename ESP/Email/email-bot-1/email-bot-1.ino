@@ -25,7 +25,7 @@
 SMTPSession smtp;  // Global SMTPSession object
 
 unsigned long lastEmailTime = 0;
-const unsigned long emailInterval = 30000; // 30,000 ms = 30 seconds
+const unsigned long emailInterval = 300000; // 300,000 ms = 5 minutes (a faster rate gets mail accounts blocked)
 const unsigned long wifiTimeout   = 15000; // 15,000 ms timeout
 
 // Callback function for SMTP status updates
@@ -131,7 +131,7 @@ void loop(){
     connectToWiFi();
   }
   
-  // Send email every 30 seconds if connected
+  // Send an email every emailInterval if connected
   unsigned long currentMillis = millis();
   if (currentMillis - lastEmailTime >= emailInterval) {
     sendEmail();
