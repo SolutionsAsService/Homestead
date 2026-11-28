@@ -553,7 +553,7 @@ def page_wood(data):
   <h2 id="firewood">Firewood heat value</h2>
   <p>{e(fw["description"])}</p>
   <ul class="bars" aria-label="Million BTU per cord, seasoned wood">{bars}</ul>
-  <p class="note">Bars start at zero and are drawn to scale; the longest is {maxv} million BTU per cord. A cord is 128 cubic feet of stacked wood. The source's own cautions: buy seasoned wood, and a cord of the species green ash has the heat of about 200 gallons of propane.</p>
+  <p class="note">Bars start at zero and are drawn to scale; the longest is {maxv} million BTU per cord. A cord is 128 cubic feet of stacked wood. The source's own cautions: buy seasoned wood, and a cord of seasoned green ash (the tree species) has the heat of about 200 gallons of propane.</p>
   {quotes_block(fw["items"])}
   {src_block(fw)}
   <h2 id="sealers">Natural wood sealers</h2>
@@ -620,7 +620,7 @@ def page_garden(data):
   function go(){{var t=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){{var ok=!t||r.textContent.toLowerCase().indexOf(t)>-1;r.hidden=!ok;if(ok)n++}});out.textContent=n+' of '+rows.length+' shown'}}
   q.addEventListener('input',go);go()}})();
   </script>
-  <p class="note">{e(ds["note"])} "none given" means the source prints no seed depth (these are normally planted as started plants).</p>
+  <p class="note">{e(ds["note"])} "none given" means the source prints no seed depth (these are normally planted as started plants). The days strip is drawn for 43 of the 45 rows: asparagus (3 years) and rhubarb (2 years) are perennials counted in years, so they get none. A single figure is drawn as a thin tick; a range as a bar.</p>
   {quotes_block(items)}
   {src_block(ds)}
 </section>"""
@@ -632,7 +632,7 @@ def page_coop(data):
     items = ds["items"]
     label = {"s1": "Maryland", "s2": "Oregon State"}
     sq = [(i["name"], float(m.group(1)), label[i["source"]]) for i in items if "floor space" in i["name"].lower() and "outdoor" not in i["name"].lower() for m in [re.match(r"(?:at least )?(\d+(?:\.\d+)?)", i["value"])] if m]
-    squares = "".join(f'<li class="sqf"><span class="sq" style="width:{math.sqrt(a) * 40:.0f}px;height:{math.sqrt(a) * 40:.0f}px"></span><span class="sq-t"><strong>{a:g} sq ft</strong> {e(nm)} <em>{src}</em></span></li>' for nm, a, src in sorted(sq, key=lambda t: t[1]))
+    squares = "".join(f'<li class="sqf"><span class="sq" style="width:{math.sqrt(a) * 40:.0f}px;height:{math.sqrt(a) * 40:.0f}px"></span><span class="sq-t"><strong>{"at least " if src == "Oregon State" else ""}{a:g} sq ft</strong> {e(nm)} <em>{src}</em></span></li>' for nm, a, src in sorted(sq, key=lambda t: t[1]))
     rows = "".join(f'<tr><th scope="row">{e(i["name"])}</th><td>{e(i["value"])}</td><td>{label[i["source"]]}</td></tr>' for i in sorted(items, key=lambda i: (i["name"].split(",")[0], i["source"])))
     body = f"""{band("Coop", "Housing backyard chickens", f"{len(items)} figures from two extension sources, side by side where they cover the same thing, because they do not always agree.", ("COOP", len(items)))}
 <section class="wrap block prose" style="max-width:1200px">
@@ -642,7 +642,7 @@ def page_coop(data):
   <p class="note">Each square's area is the figure, at one foot = 40 pixels. Oregon State's 8 to 10 sq ft is for birds with no outdoor access and is in the table, not drawn.</p>
   <h2 id="all">Every figure</h2>
   <div class="tablewrap"><table class="all"><thead><tr><th scope="col">Requirement</th><th scope="col">Figure</th><th scope="col">Source</th></tr></thead><tbody>{rows}</tbody></table></div>
-  <p class="note">{e(ds["note"])} Maryland and Oregon State disagree on coop floor space for a laying hen (1.5 sq ft against at least 3 sq ft with a run); the table shows both and does not pick one.</p>
+  <p class="note">{e(ds["note"])} Maryland and Oregon State differ on coop floor space for a laying hen (1.5 sq ft inside plus a run, against at least 3 sq ft with run access); the questions they answer are slightly different, so the table shows both and does not pick one.</p>
   {quotes_block(items)}
   {src_block(ds)}
 </section>"""
